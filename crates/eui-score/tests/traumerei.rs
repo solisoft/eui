@@ -204,7 +204,7 @@ fn a_slur_across_the_staves_keeps_its_written_side() {
         for k in (0..n).step_by(2) {
             top = top.min(slur[i + 2 + k]);
         }
-        i += 1 + n.max(0) as usize;
+        i += 1 + n as usize;
         if n == 0 {
             break;
         }
