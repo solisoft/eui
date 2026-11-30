@@ -452,6 +452,10 @@ release. A wire change lands here first, is released, and then the pin moves.
   glyph, and a quarter's rest reaches further down, so a hairpin under the
   first voice grazed the second voice's rest. Every rest is now measured by
   its own glyph, at its size.
+- A score's two voices on one note share its head, as LilyPond's note
+  collision merges them (score #1071): one stem up and one down from a
+  single head, where the first voice stood a head to the right. Heads
+  unlike — a half against a quarter — or dotted unlike still stand apart.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through

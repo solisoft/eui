@@ -46,3 +46,23 @@ fn a_hairpin_clears_the_second_voice_rest() {
     // Kept apart by the padding a dynamic keeps from the notes (0.6), not grazing.
     assert!(wedge_top >= glyph_bottom + 0.5, "the wedge's top {wedge_top} grazes the rest's foot {glyph_bottom}");
 }
+
+/// Two voices on one note share its head, as LilyPond's note collision
+/// merges them — bar 4's two middle Cs were drawn side by side. Heads
+/// unlike (a half against a quarter) or dotted unlike still stand apart.
+#[test]
+fn a_unison_of_two_voices_shares_its_head() {
+    let x_of = |src: &str| {
+        let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+        let items = &eng.staves[0][0].items;
+        let one = items.iter().find(|ev| ev.voice == Some(1) && ev.k == eui_score::parse::Kind::Note).unwrap();
+        let two = items.iter().find(|ev| ev.voice == Some(2) && ev.k == eui_score::parse::Kind::Note).unwrap();
+        (one.x, two.x)
+    };
+    let (one, two) = x_of(r"\new Staff << { \voiceOne c'4 d' e' f' } \\ { \voiceTwo c'4 b a g } >>");
+    assert!((one - two).abs() < 1e-6, "the unison's heads stand apart: {one} and {two}");
+    let (one, two) = x_of(r"\new Staff << { \voiceOne c'2 d' } \\ { \voiceTwo c'4 b a g } >>");
+    assert!(one > two + 0.5, "a half and a quarter share a head: {one} and {two}");
+    let (one, two) = x_of(r"\new Staff << { \voiceOne c'4. d'8 e'2 } \\ { \voiceTwo c'4 b a g } >>");
+    assert!(one > two + 0.5, "a dotted and an undotted note share a head: {one} and {two}");
+}

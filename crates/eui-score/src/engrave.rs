@@ -1175,7 +1175,15 @@ fn poly_cols(bar: &mut Bar, shortest: i64) {
         // through each other's heads.
         let low = |j: usize| bar.items[j].heads.first().map_or(0, |h| h.pos);
         let high = |j: usize| bar.items[j].heads.last().map_or(0, |h| h.pos);
-        let meet = ones.iter().any(|&a| twos.iter().any(|&b| low(a) - high(b) <= 1));
+        // Unless they meet only on a unison LilyPond's note collision merges:
+        // one head each there, alike (both black, or both the same open
+        // head) and dotted alike — then the two voices share that head, the
+        // stems either side of it (score #1071).
+        let filled = |j: usize| bar.items[j].base >= 4;
+        let alike = |a: usize, b: usize| (filled(a) && filled(b) || bar.items[a].base == bar.items[b].base) && bar.items[a].dots == bar.items[b].dots;
+        let lone = |j: usize, pos: i64| bar.items[j].heads.iter().all(|h| h.pos == pos || (h.pos - pos).abs() >= 2) && bar.items[j].heads.iter().filter(|h| h.pos == pos).count() == 1;
+        let merges = |a: usize, b: usize| low(a) == high(b) && alike(a, b) && lone(a, low(a)) && lone(b, high(b));
+        let meet = ones.iter().any(|&a| twos.iter().any(|&b| low(a) - high(b) <= 1 && !merges(a, b)));
         if meet {
             for &a in &ones {
                 let ev = &mut bar.items[a];
