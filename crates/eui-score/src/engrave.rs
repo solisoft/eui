@@ -1995,7 +1995,9 @@ fn place(bars: &mut [Bar], lines: &mut [Line], left: f64, indent: f64, rest: f64
             }
             let gs = gaps(bar, k);
             let length = bar.length;
-            let whole = bar.items.len() == 1 && bar.items[0].k == Kind::Rest && !bar.items[0].spacer && (bar.items[0].full || bar.items[0].ticks == length);
+            // A rest filling its bar is drawn as the bar's rest — but not in a
+            // pickup: there `r4` is a quarter's rest, as LilyPond draws it.
+            let whole = bar.items.len() == 1 && bar.items[0].k == Kind::Rest && !bar.items[0].spacer && (bar.items[0].full || (bar.items[0].ticks == length && bar.offset == 0));
             if whole {
                 let span = gs.iter().fold(0.0, |acc, g| acc + g);
                 let it = &mut bar.items[0];
@@ -2900,7 +2902,7 @@ fn spread(master: &[Bar], staves: &mut [Vec<Bar>], range: Range<usize>) {
         for bars in staves.iter_mut() {
             let sb = &mut bars[b];
             let length = sb.length;
-            if sb.items.len() == 1 && sb.items[0].k == Kind::Rest && !sb.items[0].spacer && (sb.items[0].full || sb.items[0].ticks == length) {
+            if sb.items.len() == 1 && sb.items[0].k == Kind::Rest && !sb.items[0].spacer && (sb.items[0].full || (sb.items[0].ticks == length && sb.offset == 0)) {
                 let it = &mut sb.items[0];
                 it.x = (content0 + mb.x1) / 2.0 - glyph("restWhole").advance / 2.0;
                 it.whole_bar = true;

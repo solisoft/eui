@@ -444,6 +444,9 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Fixed
 
+- A score's pickup keeps the rest written in it (score #1071): `r4` before
+  the first bar line, in a staff whose pickup holds nothing else, was drawn
+  as a whole bar's rest; it is a quarter's rest, as LilyPond draws it.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through
