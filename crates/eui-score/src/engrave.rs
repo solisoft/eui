@@ -2901,11 +2901,17 @@ fn master_bar(all: &[Vec<Bar>], k: usize, shortest: i64) -> Bar {
                 let own = ev.ticks * ev.mm.unwrap_or(1);
                 let want = if own <= upto - at { ev.ideal } else { duration_space(upto - at, shortest) };
                 ideal = Some(ideal.map_or(want, |v| v.min(want)));
-                col.left = col.left.max(ev.left);
+                // A voice standing a head to the right ([`poly_cols`]) takes
+                // its room from where it stands, as a staff's own columns
+                // do: its flag ran into the rest after it (score #1071).
+                let shift = ev.shift.unwrap_or(0.0);
+                col.left = col.left.max(ev.left - shift);
                 col.pre = col.pre.max(ev.pre);
-                let after = items.get(j + 1).map_or(length, |n| n.start);
+                // What follows it in its own voice: the list holds every
+                // voice's items, and the next one may be another's, at once.
+                let after = items[j + 1..].iter().find(|n| n.voice == ev.voice && n.start > ev.start).map_or(length, |n| n.start);
                 if after == upto {
-                    col.right = col.right.max(ev.right);
+                    col.right = col.right.max(ev.right + shift);
                 }
             }
         }

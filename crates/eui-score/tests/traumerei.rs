@@ -142,3 +142,22 @@ fn a_shifted_voice_keeps_its_accidental_left_of_the_column() {
     let sign_w = eui_score::glyphs::glyph("accidentalNatural").advance;
     assert!(acc_x + sign_w <= flat.x + 0.01, "the natural ({acc_x}..{}) stands on the B flat's head at {}", acc_x + sign_w, flat.x);
 }
+
+/// In a system of several staves, a voice standing a head to the right
+/// takes its room from where it stands, and the column after it waits for
+/// its flag: the shared columns counted the note's room from the column,
+/// and only when the bar's next item, of any voice, came after it — bar
+/// 16's shifted C eighth ran into the rest after it.
+#[test]
+fn a_shifted_eighth_flag_clears_what_follows_in_a_piano_staff() {
+    let src = r"\new PianoStaff <<
+      \new Staff { \time 4/4 c''1 }
+      \new Staff << \clef bass \time 4/4
+        \new Voice { \voiceOne cis'4 d' c'8 r8 r4 }
+        \new Voice { \voiceTwo a4 a bes8 c r4 } >> >>";
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let items = &eng.staves[1][0].items;
+    let c = items.iter().find(|ev| ev.shift.is_some() && ev.base == 8).expect("the shifted C eighth");
+    let next = items.iter().filter(|ev| ev.start > c.start).map(|ev| ev.x).fold(f64::INFINITY, f64::min);
+    assert!(c.x + c.right <= next, "the C's flag reaches {} past the next column at {next}", c.x + c.right);
+}

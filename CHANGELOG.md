@@ -470,6 +470,10 @@ release. A wire change lands here first, is released, and then the pin moves.
   step apart make the first stand a head to the right (score #1071), as
   LilyPond sets a column's accidentals together: moved with its head, a
   natural stood on the second voice's head.
+- A score's voice standing a head to the right keeps its room in a system
+  of several staves (score #1071): the columns shared across staves took a
+  note's room from the column, and only when the bar's next item, of any
+  voice, came after it — a shifted eighth's flag ran into the rest after it.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through
