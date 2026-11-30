@@ -2364,12 +2364,13 @@ fn texts(bars: &[Bar], line: &mut Line) {
                         }
                     }
                     // A slur over the notes under the words, as LilyPond's
-                    // TextScript goes around it.
+                    // TextScript goes around it — the curve itself, not its
+                    // end and control points only: a long slur's arch under
+                    // the words was missed, and "ritard." drawn through it
+                    // (score #1071).
                     for c in &line.curves {
-                        for (px, py) in points(c) {
-                            if px >= x0 - 0.2 && px <= x1 + 0.2 {
-                                edge = edge.min(py - 0.2);
-                            }
+                        if let Some((high, _)) = curve_span(c, x0 - 0.2, x1 + 0.2) {
+                            edge = edge.min(high - 0.2);
                         }
                     }
                     edge - pad - bx.1

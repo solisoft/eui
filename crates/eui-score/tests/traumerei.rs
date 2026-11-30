@@ -85,3 +85,22 @@ fn a_hairpin_over_the_staff_clears_the_slur() {
     }
     assert!(seen, "the slur passes under the hairpin");
 }
+
+/// Words over the staff go over a long slur's arch under them: only the
+/// curve's ends and control points were looked at, so "ritard." in the
+/// middle of a phrase's slur was drawn through it (bar 16).
+#[test]
+fn words_over_the_staff_clear_a_long_slur() {
+    let src = r#"{ \time 4/4 d''8( a'' d'' e'' f''4. e''8 | d''4. a'8 a'4^"ritard." g'4) }"#;
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let line = &eng.systems[0].lines[0];
+    let words = line.texts.iter().find(|t| t.text == "ritard.").expect("the words");
+    let mut seen = false;
+    for curve in &line.curves {
+        if let Some((high, _)) = eui_score::marks::curve_span(curve, words.x0, words.x1) {
+            assert!(words.bottom <= high, "\"ritard.\" reaches {} under the slur's top {high}", words.bottom);
+            seen = true;
+        }
+    }
+    assert!(seen, "the slur passes under the words");
+}

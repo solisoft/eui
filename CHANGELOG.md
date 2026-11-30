@@ -459,6 +459,9 @@ release. A wire change lands here first, is released, and then the pin moves.
 - A score's dynamics over the staff (`\dynamicUp`) go over a slur, as
   under the staff they go under it (score #1071): a hairpin set over the
   notes was drawn through the phrase's slur.
+- A score's words over the staff go over a long slur's arch (score #1071):
+  only a curve's ends and control points were measured, so words in the
+  middle of a phrase's slur — "ritard." — were drawn through it.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through
