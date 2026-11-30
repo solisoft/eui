@@ -19,3 +19,30 @@ fn a_rest_in_a_pickup_keeps_its_value() {
     let full = engrave(r"{ \time 4/4 c'1 | r1 }", 120.0, &Layout::default()).unwrap();
     assert!(full.staves[0][1].items[0].whole_bar);
 }
+
+/// A hairpin under the first voice keeps its distance from the second
+/// voice's rest: a rest's ink was taken as two spaces round its place
+/// whatever its glyph, and a quarter's rest reaches further — the wedge of
+/// bar 1 grazed bar 2's rest.
+#[test]
+fn a_hairpin_clears_the_second_voice_rest() {
+    let src = r#"\new Staff << \key f \major \time 4/4
+      \new Voice { \voiceOne f'2~ f'8\p e'\< f' a' | c''8 f''\! f''2 e''8 d'' }
+      \new Voice { \voiceTwo r4 <f c'>2. | r4 f'2. } >>"#;
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let line = &eng.systems[0].lines[0];
+    let wedge = line.dynamics.iter().find(|d| d.text.is_none()).expect("the hairpin");
+    let rest = eng.staves[0][1].items.iter().find(|ev| ev.k == eui_score::parse::Kind::Rest).expect("bar 2's rest");
+    assert!(rest.x >= wedge.x0 && rest.x <= wedge.x1, "the rest stands under the wedge");
+    let name = if rest.base == 4 { "restQuarter" } else { "rest8th" };
+    let glyph_bottom = 2.0 + rest.rest_y.unwrap_or(2.0) + eui_score::glyphs::glyph(name).bbox[3];
+    // The wedge's upper line where the rest stands: open as far as it has grown there.
+    let t = (rest.x - wedge.x0) / (wedge.x1 - wedge.x0);
+    let mut open = wedge.from + (wedge.to - wedge.from) * t;
+    if wedge.grow == '>' {
+        open = 1.0 - open;
+    }
+    let wedge_top = wedge.y - wedge.open * open;
+    // Kept apart by the padding a dynamic keeps from the notes (0.6), not grazing.
+    assert!(wedge_top >= glyph_bottom + 0.5, "the wedge's top {wedge_top} grazes the rest's foot {glyph_bottom}");
+}

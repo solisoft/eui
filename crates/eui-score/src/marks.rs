@@ -1661,7 +1661,16 @@ fn item_ink(ev: &Ev) -> (f64, f64) {
         return (-2.3, 3.0);
     }
     if ev.k != Kind::Note {
-        return (1.0 + rest_lift(ev), 3.0 + rest_lift(ev));
+        // A rest's own glyph where draw.rs puts it: a quarter's reaches half
+        // a space past the box once assumed for every rest, and a hairpin
+        // under a second voice's rest was drawn through it (score #1071).
+        if ev.k != Kind::Rest || ev.spacer {
+            return (1.0 + rest_lift(ev), 3.0 + rest_lift(ev));
+        }
+        let (name, y, k) =
+            if ev.whole_bar { ("restWhole", 1.0 + rest_lift(ev), 1.0) } else { (crate::engrave::rest_name(ev.base), if ev.base == 1 { 1.0 } else { 2.0 } + rest_lift(ev), crate::engrave::mag(ev)) };
+        let bb = glyph(name).bbox;
+        return (y + bb[1] * k, y + bb[3] * k);
     }
     let (mut up, mut down) = (tuplet_edge(ev, true), tuplet_edge(ev, false));
     // Its accidentals: a natural or a flat stands a space above its head,
