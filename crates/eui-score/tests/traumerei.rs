@@ -66,3 +66,22 @@ fn a_unison_of_two_voices_shares_its_head() {
     let (one, two) = x_of(r"\new Staff << { \voiceOne c'4. d'8 e'2 } \\ { \voiceTwo c'4 b a g } >>");
     assert!(one > two + 0.5, "a dotted and an undotted note share a head: {one} and {two}");
 }
+
+/// A hairpin over the staff (`\dynamicUp`) goes over the phrase's slur, as
+/// one under the staff goes under it — it was drawn through the slur.
+#[test]
+fn a_hairpin_over_the_staff_clears_the_slur() {
+    let src = r"{ \key f \major \time 4/4 \dynamicUp f'8\p( e'\< f' a' c'' f''\! f''4) }";
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let line = &eng.systems[0].lines[0];
+    let wedge = line.dynamics.iter().find(|d| d.text.is_none()).expect("the hairpin");
+    assert!(wedge.y < 0.0, "the hairpin is over the staff");
+    let mut seen = false;
+    for curve in &line.curves {
+        if let Some((high, _)) = eui_score::marks::curve_span(curve, wedge.x0, wedge.x1) {
+            assert!(wedge.y + wedge.open <= high, "the hairpin's foot {} runs into the slur at {high}", wedge.y + wedge.open);
+            seen = true;
+        }
+    }
+    assert!(seen, "the slur passes under the hairpin");
+}

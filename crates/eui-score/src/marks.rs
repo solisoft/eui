@@ -1949,7 +1949,7 @@ fn scripts(bars: &mut [Bar], line: &mut Line) {
 
 /// How far a curve's outline reaches between `x0` and `x1`: its highest
 /// and lowest y there, or none when it does not pass.
-pub(crate) fn curve_span(cmds: &[f64], x0: f64, x1: f64) -> Option<(f64, f64)> {
+pub fn curve_span(cmds: &[f64], x0: f64, x1: f64) -> Option<(f64, f64)> {
     let mut span: Option<(f64, f64)> = None;
     let mut last: Option<(f64, f64)> = None;
     // Each stretch of the outline, cut to the window.
@@ -2293,6 +2293,14 @@ fn dyn_line_above(bars: &[Bar], line: &Line, el: &DynEl, pads: (f64, f64)) -> f6
             continue;
         }
         need = need.min(tp.ya.min(tp.yb) - 0.9 - 0.6 - el.bottom);
+    }
+    // A slur or a tie over the notes: the dynamics go over it, as under the
+    // staff they go under one ([`dyn_line`]) — a hairpin set over the staff
+    // was drawn through the phrase's slur (score #1071).
+    for curve in &line.curves {
+        if let Some((high, _)) = curve_span(curve, el.x0 - 0.2, el.x1 + 0.2) {
+            need = need.min(high - pad - el.bottom);
+        }
     }
     need
 }

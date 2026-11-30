@@ -456,6 +456,9 @@ release. A wire change lands here first, is released, and then the pin moves.
   collision merges them (score #1071): one stem up and one down from a
   single head, where the first voice stood a head to the right. Heads
   unlike — a half against a quarter — or dotted unlike still stand apart.
+- A score's dynamics over the staff (`\dynamicUp`) go over a slur, as
+  under the staff they go under it (score #1071): a hairpin set over the
+  notes was drawn through the phrase's slur.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through
