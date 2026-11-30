@@ -180,3 +180,34 @@ fn a_third_voice_keeps_its_accidental_left_of_the_column() {
     let sign_w = eui_score::glyphs::glyph("accidentalSharp").advance;
     assert!(acc_x + sign_w <= d.x + 0.01, "the sharp ({acc_x}..{}) stands on the D's head at {}", acc_x + sign_w, d.x);
 }
+
+/// A slur from one staff down to the other keeps the side written for it —
+/// `\slurDown` in bar 15 set it under its notes, and it was drawn over
+/// them, high over the staff, then down through it.
+#[test]
+fn a_slur_across_the_staves_keeps_its_written_side() {
+    let src = r#"\new PianoStaff <<
+      \new Staff = "up" { \time 4/4 \slurDown \stemDown f'8( g' a' bes' \change Staff = "down" d'2) }
+      \new Staff = "down" { \clef bass \time 4/4 s1 } >>"#;
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let sys = &eng.systems[0];
+    let slur = sys.cross.iter().find(|c| c.len() > 8).expect("the slur across the staves");
+    // Its highest point: under the slurred notes' heads (F4 is the upper staff's bottom space, y 3.5).
+    let mut top = f64::INFINITY;
+    let mut i = 0;
+    while i < slur.len() {
+        let n = match slur[i] as i64 {
+            0 | 1 => 2,
+            3 => 6,
+            _ => 0,
+        };
+        for k in (0..n).step_by(2) {
+            top = top.min(slur[i + 2 + k]);
+        }
+        i += 1 + n.max(0) as usize;
+        if n == 0 {
+            break;
+        }
+    }
+    assert!(top > sys.offsets[0] + 3.5, "the slur reaches {top}, over the F at {}", sys.offsets[0] + 3.5);
+}

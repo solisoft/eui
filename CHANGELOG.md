@@ -475,6 +475,12 @@ release. A wire change lands here first, is released, and then the pin moves.
   of several staves (score #1071): the columns shared across staves took a
   note's room from the column, and only when the bar's next item, of any
   voice, came after it — a shifted eighth's flag ran into the rest after it.
+- A score's slur from one staff to the other keeps the side written for it
+  (`^(`, `\slurUp`, `\slurDown`), as a slur in one staff does, and is
+  shaped as one (score #1071): its ends on its first and last notes, its
+  arch clearing its own notes between, where it was lifted whole off both
+  notes — a slur set under its notes ran high over the staff, then down
+  through it.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through

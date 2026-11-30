@@ -18,7 +18,7 @@ use std::collections::HashMap;
 
 use crate::engrave::{bar_windows, beam_voice, flag_name, flags, head_name, stem_x, voice_lists, y_of, System};
 use crate::glyphs::glyph;
-use crate::marks::{arc_cmds, curve_height, voice_of};
+use crate::marks::{arc_cmds, curve_height, curve_outline, forced, slur_bow, voice_of, SLUR_CLEAR};
 use crate::measure::{clef_mid, key_alters, Bar};
 use crate::parse::{modulo, refuse, Ev, Kind, Staff};
 use crate::{ScoreError, RULE};
@@ -515,8 +515,15 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
                 v
             }
             _ => {
-                // Over unless every note under it stems up, as a slur in one staff.
-                let over = !between.iter().all(|&m| ev(m).up);
+                // The side written — `^(`, `\slurUp`, `\slurDown` — as a
+                // slur in one staff keeps it: a slur the edition set under
+                // its notes was drawn over them (score #1071). Else over
+                // unless every note under it stems up, as a slur in one staff.
+                let written = match kind {
+                    CurveKind::Phrase => forced(a.phrase_dir, a.look.dir("PhrasingSlur")),
+                    _ => forced(a.slur_dir, a.look.dir("Slur")),
+                };
+                let over = written.map_or_else(|| !between.iter().all(|&m| ev(m).up), |d| d > 0);
                 let dir = if over { -1.0 } else { 1.0 };
                 let extra = if kind == CurveKind::Phrase { 0.6 } else { 0.0 };
                 let (xa, ya) = slur_end(a, over);
@@ -528,35 +535,23 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
         for (xa, ya, xb, yb, dir) in pieces {
             if sf == sl {
                 let len = ((xb - xa).powi(2) + (yb - ya).powi(2)).sqrt();
-                let mut hgt = curve_height(len.max(0.1), limit, ratio);
-                let (mut ya, mut yb) = (ya, yb);
+                let hgt = curve_height(len.max(0.1), limit, ratio);
                 if kind != CurveKind::Tie {
-                    // Clear of the notes under it: rounder, then lifted, as a slur in one staff.
-                    let ny = ((xb - xa) / len.max(1e-9)).abs();
-                    let mut lift: f64 = 0.0;
+                    // Clear of its own notes under it, its ends on its first
+                    // and last notes, as a slur in one staff is shaped
+                    // ([`slur_bow`]): lifted whole, a slur from the upper staff
+                    // down to the lower one stood far off both its notes
+                    // (score #1071).
+                    let mut avoid: Vec<(f64, f64, f64)> = Vec::new();
                     for &m in &between[1..between.len().saturating_sub(1)] {
                         let e = ev(m);
                         let Some(so) = sys_of(m.1).filter(|&x| x == sf) else { continue };
                         let (x, y) = slur_end(e, dir < 0.0);
-                        let y = systems[so].offsets[m.0] + y;
-                        let u = (x - xa) / (xb - xa);
-                        if u <= 0.0 || u >= 1.0 {
-                            continue;
-                        }
-                        let need = (ya + (yb - ya) * u - y) * -dir;
-                        let bulge = 4.0 * u * (1.0 - u) * ny;
-                        if need > hgt * bulge {
-                            let want = need / bulge.max(0.05);
-                            if want <= 4.0 {
-                                hgt = want;
-                            } else {
-                                hgt = 4.0;
-                                lift = lift.max(need - 4.0 * bulge);
-                            }
-                        }
+                        avoid.push((x, systems[so].offsets[m.0] + y, SLUR_CLEAR));
                     }
-                    ya += dir * lift;
-                    yb += dir * lift;
+                    let shape = slur_bow(&avoid, xa, ya, xb, yb, dir);
+                    out.push((sf, curve_outline(&shape.points(dir), dir)));
+                    continue;
                 }
                 if let Some(c) = bow(xa, ya, xb, yb, dir, hgt) {
                     out.push((sf, c));

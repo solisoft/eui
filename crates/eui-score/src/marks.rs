@@ -601,7 +601,7 @@ fn tie(lines: &mut [Line], ev: &Ev, hd: &crate::parse::Head, nxt: &Ev, other: i6
 
 /// The side a slur is forced to: its own (`^(` 1, `_(` -1) over a
 /// setting's (`\slurUp`), and none when neither says.
-fn forced(own: i64, setting: Option<i64>) -> Option<i64> {
+pub(crate) fn forced(own: i64, setting: Option<i64>) -> Option<i64> {
     if own != 0 {
         Some(own)
     } else {
@@ -844,7 +844,7 @@ fn slur_box(b: [f64; 4], over: bool, clear: f64) -> [(f64, f64, f64); 5] {
 /// A slur's shape between two ends: how far out of the line between them
 /// its two control points stand, and how far in from its ends.
 #[derive(Clone, Copy)]
-struct Bow {
+pub(crate) struct Bow {
     xa: f64,
     ya: f64,
     xb: f64,
@@ -858,7 +858,7 @@ struct Bow {
 
 impl Bow {
     /// Its middle line's control points, arched to the side `s`.
-    fn points(&self, s: f64) -> [(f64, f64); 4] {
+    pub(crate) fn points(&self, s: f64) -> [(f64, f64); 4] {
         [(self.xa, self.ya), (self.xa + self.inset, self.ya + s * self.ca), (self.xb - self.inset, self.yb + s * self.cb), (self.xb, self.yb)]
     }
 }
@@ -873,7 +873,7 @@ fn slur_plain(width: f64) -> f64 {
 /// `avoid` on the side `s`: LilyPond's height for its width, or higher —
 /// on the side of what is in its way more than on the other, and never
 /// more than twice as high on one side as on the other.
-fn slur_bow(avoid: &[(f64, f64, f64)], xa: f64, ya: f64, xb: f64, yb: f64, s: f64) -> Bow {
+pub(crate) fn slur_bow(avoid: &[(f64, f64, f64)], xa: f64, ya: f64, xb: f64, yb: f64, s: f64) -> Bow {
     let w = xb - xa;
     let inset = w * 0.25;
     let (mut ca, mut cb) = (slur_plain(w), slur_plain(w));
