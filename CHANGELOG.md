@@ -462,6 +462,10 @@ release. A wire change lands here first, is released, and then the pin moves.
 - A score's words over the staff go over a long slur's arch (score #1071):
   only a curve's ends and control points were measured, so words in the
   middle of a phrase's slur — "ritard." — were drawn through it.
+- A score's grace notes stand before the whole column, as LilyPond spaces
+  them (score #1071): past another voice's accidentals there, and clear of
+  its rest — an acciaccatura in the first voice touched the second voice's
+  rest.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through

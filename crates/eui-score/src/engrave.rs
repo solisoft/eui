@@ -1165,6 +1165,31 @@ fn poly_cols(bar: &mut Bar, shortest: i64) {
             }
         }
         col.ideal = ideal.unwrap_or(0.0);
+        // Grace notes go before the whole column, as LilyPond's grace
+        // spacing does: past another voice's accidentals there, and a little
+        // further from its rest, whose sign leans left — bar 17's
+        // acciaccatura touched the second voice's rest (score #1071).
+        for m in col.members.clone() {
+            if bar.items[m.1].graces.is_empty() {
+                continue;
+            }
+            let mine = bar.items[m.1].voice;
+            let others = col.members.iter().map(|o| o.1).filter(|&o| o != m.1 && bar.items[o].voice != mine);
+            let (mut reach, mut rest) = (0.0_f64, false);
+            for o in others {
+                reach = reach.max(bar.items[o].left);
+                rest |= bar.items[o].k == Kind::Rest && !bar.items[o].spacer;
+            }
+            let extra = reach + if rest { 0.5 } else { 0.0 };
+            if extra > 0.0 {
+                let ev = &mut bar.items[m.1];
+                for g in &mut ev.graces {
+                    g.x -= extra;
+                }
+                ev.left += extra;
+                col.left = col.left.max(ev.left);
+            }
+        }
         // The stem-up voices (first, third) against the stem-down (second, fourth).
         let note = |j: usize, two: bool| bar.items[j].k == Kind::Note && (bar.items[j].voice.is_some_and(|v| v % 2 == 0)) == two;
         let ones: Vec<usize> = col.members.iter().map(|m| m.1).filter(|&j| note(j, false)).collect();

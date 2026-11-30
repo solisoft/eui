@@ -104,3 +104,23 @@ fn words_over_the_staff_clear_a_long_slur() {
     }
     assert!(seen, "the slur passes under the words");
 }
+
+/// Grace notes stand before the whole column, other voices' rests and
+/// accidentals included, as LilyPond spaces them: bar 17's acciaccatura
+/// touched the second voice's rest.
+#[test]
+fn a_grace_note_stands_clear_of_another_voice_rest() {
+    let src = r"\new Staff << \key f \major \time 4/4
+      \new Voice { \voiceOne \acciaccatura c'8 f'2 g'2 }
+      \new Voice { \voiceTwo r4 <f c'>2. } >>";
+    let gap = |src: &str| {
+        let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+        let items = &eng.staves[0][0].items;
+        let note = items.iter().find(|ev| !ev.graces.is_empty()).unwrap();
+        let rest = items.iter().find(|ev| ev.k == eui_score::parse::Kind::Rest).unwrap();
+        let grace = &note.graces[0];
+        // The grace's head (and its slash and flag, a head wide past it) against the rest's start.
+        rest.x - (note.x + grace.x + 2.0 * grace.head_w.unwrap_or(0.9))
+    };
+    assert!(gap(src) >= 0.4, "the grace note runs into the rest: {}", gap(src));
+}
