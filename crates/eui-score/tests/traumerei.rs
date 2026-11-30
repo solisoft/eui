@@ -124,3 +124,21 @@ fn a_grace_note_stands_clear_of_another_voice_rest() {
     };
     assert!(gap(src) >= 0.4, "the grace note runs into the rest: {}", gap(src));
 }
+
+/// Where two voices a step apart make the first stand a head to the right,
+/// its accidentals stay left of the whole column — moved with its head, a
+/// natural stood on the second voice's head (bar 16, the bass's C natural).
+#[test]
+fn a_shifted_voice_keeps_its_accidental_left_of_the_column() {
+    let src = r"\new Staff << \clef bass \key f \major \time 4/4
+      \new Voice { \voiceOne cis'4 d' c'8 r8 r4 }
+      \new Voice { \voiceTwo a4 a bes8 c r4 } >>";
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let items = &eng.staves[0][0].items;
+    let natural = items.iter().find(|ev| ev.heads.iter().any(|h| h.acc == Some(0))).expect("the C natural");
+    assert!(natural.shift.is_some(), "the C stands a head to the right of the B flat");
+    let flat = items.iter().find(|ev| ev.voice == Some(2) && (ev.x - (natural.x - natural.shift.unwrap())).abs() < 1e-6).expect("the B flat under it");
+    let acc_x = natural.x + natural.heads.iter().find(|h| h.acc == Some(0)).unwrap().acc_x.unwrap();
+    let sign_w = eui_score::glyphs::glyph("accidentalNatural").advance;
+    assert!(acc_x + sign_w <= flat.x + 0.01, "the natural ({acc_x}..{}) stands on the B flat's head at {}", acc_x + sign_w, flat.x);
+}

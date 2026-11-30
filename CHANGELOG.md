@@ -466,6 +466,10 @@ release. A wire change lands here first, is released, and then the pin moves.
   them (score #1071): past another voice's accidentals there, and clear of
   its rest — an acciaccatura in the first voice touched the second voice's
   rest.
+- A score's accidentals stay left of the whole column when two voices a
+  step apart make the first stand a head to the right (score #1071), as
+  LilyPond sets a column's accidentals together: moved with its head, a
+  natural stood on the second voice's head.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through

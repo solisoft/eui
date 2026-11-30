@@ -1210,11 +1210,26 @@ fn poly_cols(bar: &mut Bar, shortest: i64) {
         let merges = |a: usize, b: usize| low(a) == high(b) && alike(a, b) && lone(a, low(a)) && lone(b, high(b));
         let meet = ones.iter().any(|&a| twos.iter().any(|&b| low(a) - high(b) <= 1 && !merges(a, b)));
         if meet {
+            // The second voice's own accidentals, left of its heads.
+            let theirs = twos.iter().map(|&b| bar.items[b].left).fold(0.0_f64, f64::max);
             for &a in &ones {
                 let ev = &mut bar.items[a];
                 let hw = ev.head_w.unwrap_or(0.0);
                 ev.shift = Some(hw);
                 col.right = col.right.max(ev.right + hw);
+                // Its accidentals stay left of the whole column, as
+                // LilyPond's AccidentalPlacement sets a column's together:
+                // moved with the head, a natural stood on the second voice's
+                // head a step under it (score #1071).
+                if ev.heads.iter().any(|h| h.acc_x.is_some()) {
+                    for h in ev.heads.iter_mut() {
+                        if let Some(x) = h.acc_x.as_mut() {
+                            *x -= hw + theirs;
+                        }
+                    }
+                    ev.left += hw + theirs;
+                    col.left = col.left.max(ev.left - hw);
+                }
             }
         }
         // A third or fourth voice stands a head to the right of the first two
