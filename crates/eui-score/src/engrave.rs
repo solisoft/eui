@@ -1210,26 +1210,11 @@ fn poly_cols(bar: &mut Bar, shortest: i64) {
         let merges = |a: usize, b: usize| low(a) == high(b) && alike(a, b) && lone(a, low(a)) && lone(b, high(b));
         let meet = ones.iter().any(|&a| twos.iter().any(|&b| low(a) - high(b) <= 1 && !merges(a, b)));
         if meet {
-            // The second voice's own accidentals, left of its heads.
-            let theirs = twos.iter().map(|&b| bar.items[b].left).fold(0.0_f64, f64::max);
             for &a in &ones {
                 let ev = &mut bar.items[a];
                 let hw = ev.head_w.unwrap_or(0.0);
                 ev.shift = Some(hw);
                 col.right = col.right.max(ev.right + hw);
-                // Its accidentals stay left of the whole column, as
-                // LilyPond's AccidentalPlacement sets a column's together:
-                // moved with the head, a natural stood on the second voice's
-                // head a step under it (score #1071).
-                if ev.heads.iter().any(|h| h.acc_x.is_some()) {
-                    for h in ev.heads.iter_mut() {
-                        if let Some(x) = h.acc_x.as_mut() {
-                            *x -= hw + theirs;
-                        }
-                    }
-                    ev.left += hw + theirs;
-                    col.left = col.left.max(ev.left - hw);
-                }
             }
         }
         // A third or fourth voice stands a head to the right of the first two
@@ -1245,6 +1230,25 @@ fn poly_cols(bar: &mut Bar, shortest: i64) {
                     col.right = col.right.max(ev.right + at);
                 }
             }
+        }
+        // A voice standing to the right keeps its accidentals left of the
+        // whole column, as LilyPond's AccidentalPlacement sets a column's
+        // together: moved with its head, a natural or a sharp stood on the
+        // head of a voice a step or a third under it (score #1071).
+        let unshifted = col.members.iter().map(|m| m.1).filter(|&j| bar.items[j].shift.is_none_or(|s| s <= 0.0)).map(|j| bar.items[j].left).fold(0.0_f64, f64::max);
+        for m in col.members.clone() {
+            let ev = &mut bar.items[m.1];
+            let shift = ev.shift.unwrap_or(0.0);
+            if shift <= 0.0 || !ev.heads.iter().any(|h| h.acc_x.is_some()) {
+                continue;
+            }
+            for h in ev.heads.iter_mut() {
+                if let Some(x) = h.acc_x.as_mut() {
+                    *x -= shift + unshifted;
+                }
+            }
+            ev.left += shift + unshifted;
+            col.left = col.left.max(ev.left - shift);
         }
         cols.push(col);
     }

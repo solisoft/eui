@@ -466,10 +466,11 @@ release. A wire change lands here first, is released, and then the pin moves.
   them (score #1071): past another voice's accidentals there, and clear of
   its rest — an acciaccatura in the first voice touched the second voice's
   rest.
-- A score's accidentals stay left of the whole column when two voices a
-  step apart make the first stand a head to the right (score #1071), as
-  LilyPond sets a column's accidentals together: moved with its head, a
-  natural stood on the second voice's head.
+- A score's accidentals stay left of the whole column when a voice stands
+  a head to the right — the first of two voices a step apart, or a third
+  or fourth voice (score #1071), as LilyPond sets a column's accidentals
+  together: moved with its head, a natural or a sharp stood on the head of
+  another voice under it.
 - A score's voice standing a head to the right keeps its room in a system
   of several staves (score #1071): the columns shared across staves took a
   note's room from the column, and only when the bar's next item, of any

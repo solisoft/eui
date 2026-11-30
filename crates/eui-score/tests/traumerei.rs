@@ -161,3 +161,22 @@ fn a_shifted_eighth_flag_clears_what_follows_in_a_piano_staff() {
     let next = items.iter().filter(|ev| ev.start > c.start).map(|ev| ev.x).fold(f64::INFINITY, f64::min);
     assert!(c.x + c.right <= next, "the C's flag reaches {} past the next column at {next}", c.x + c.right);
 }
+
+/// A third voice, standing a head to the right of the first two, keeps its
+/// accidentals left of the whole column too: the F sharp come down from the
+/// upper staff (bars 10 and 14) had its sharp on the bass's D half note.
+#[test]
+fn a_third_voice_keeps_its_accidental_left_of_the_column() {
+    let src = r"\new Staff << \clef bass \key f \major \time 4/4
+      \new Voice { \voiceOne r4 d'2. }
+      \new Voice { \voiceTwo c4 d2. }
+      \new Voice { \voiceThree s4 fis8 a s2 } >>";
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let items = &eng.staves[0][0].items;
+    let fis = items.iter().find(|ev| ev.heads.iter().any(|h| h.acc == Some(1))).expect("the F sharp");
+    assert!(fis.shift.is_some_and(|s| s > 0.0), "the third voice stands to the right");
+    let d = items.iter().find(|ev| ev.voice == Some(2) && ev.start == fis.start).expect("the D under it");
+    let acc_x = fis.x + fis.heads.iter().find(|h| h.acc == Some(1)).unwrap().acc_x.unwrap();
+    let sign_w = eui_score::glyphs::glyph("accidentalSharp").advance;
+    assert!(acc_x + sign_w <= d.x + 0.01, "the sharp ({acc_x}..{}) stands on the D's head at {}", acc_x + sign_w, d.x);
+}
