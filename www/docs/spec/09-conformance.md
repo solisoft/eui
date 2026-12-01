@@ -813,9 +813,15 @@ one rather than to a second description:
 the Soli engraver's to the hundredth of a pixel — the screen's bands too, a
 staff each in a system of several, their tops and heights to the pixel —
 and its MIDI file and its
-PDF's drawing (`pdf_outlines`: the PDF without the words written under the
-outlines, which `crates/eui-score/tests/pages.rs` reads back through their
-ToUnicode map with the headers, footers, copyright and `systems-per-page`,
+PDF's drawing (`pdf_outlines`: the PDF drawn as outlines, without the fonts
+its glyphs are set in — every one a Type 3 font the file carries
+(`every_font_of_the_pdf_is_in_the_file`, the words in the family the source
+names, an unknown one warned of and set in Schola:
+`the_words_are_set_in_the_family_the_source_asks_for`,
+`a_font_the_engraver_has_not_got_is_warned_of_and_the_words_stay_in_schola`,
+`crates/eui-score/tests/fonts.rs`, score #1028) — whose words
+`crates/eui-score/tests/pages.rs` reads back through their
+ToUnicode maps with the headers, footers, copyright and `systems-per-page`,
 the page numbers `first-page-number`, `print-page-number` and
 `print-first-page-number` set
 (`page_numbers_follow_print_first_page_number_and_first_page_number`),

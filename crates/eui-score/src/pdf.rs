@@ -5,18 +5,23 @@
 //! and the header `\paper` asks for; the copyright at the foot of the first
 //! page. ASCII from end to end.
 //!
-//! Every word drawn is also written as text under its outline, in the
-//! invisible rendering mode (3 Tr): a reader selects, copies and searches
-//! the title, the lyrics and the marks while the page shows the outlines
-//! alone. The text's fonts are named, not embedded — nothing of them is
-//! painted — each letter as wide as the outline's, and a ToUnicode map
-//! says which character each is.
+//! The glyphs — the music's and the words' letters — are set in fonts the
+//! file carries (score #1028): Type 3 fonts made of the very outlines the
+//! screen draws, each with the glyphs the score uses and no other, so a page
+//! looks the same in any reader with no font installed, and is smaller than
+//! the outlines drawn one by one. The words are text in them: a reader
+//! selects, copies and searches the title, the lyrics and the marks, a
+//! ToUnicode map saying which character each letter is; the music's glyphs
+//! are marked as no text at all (an empty `/ActualText`). The fonts carry
+//! names of their own — `EUIMusic`, `EUISchola-Regular`… — as Emmentaler's
+//! licence reserves its name and the GUST Font License asks of a modified
+//! TeX Gyre font. ASCII from end to end.
 
 use std::collections::HashMap;
 
-use crate::draw::{cut_to, foot_paths, print_paths, said, words_paths, Path, Said};
+use crate::draw::{cut_to, foot_paths, in_grey, print_paths, said, typeset, words_paths, GlyphKey, Path, Placed, Said};
 use crate::engrave::Engraved;
-use crate::glyphs::{letters, Weight};
+use crate::glyphs::{glyph, letters, Family, Weight};
 use crate::parse::{PageCond, PageLine, PagePart, PaperSpec};
 use crate::text::{em, text_width};
 use crate::Paper;
@@ -30,7 +35,8 @@ pub(crate) struct Pages<'a> {
     /// What each book part after the first says of its own
     /// (`Parsed::part_papers`).
     pub parts: &'a [PaperSpec],
-    /// The words under the outlines.
+    /// The glyphs set in fonts and the words as text; false: everything
+    /// drawn as outlines, byte for byte what the Soli engraver writes.
     pub text: bool,
 }
 
@@ -40,15 +46,17 @@ pub(crate) fn pdf(eng: &Engraved, title: &str, paper: &Paper, pages: &Pages) -> 
     let page_w = paper.w * sp;
     let page_h = paper.h * sp;
     let count = eng.pages.len();
-    // Each page's drawing, and the words on it.
-    let mut drawn: Vec<(String, Vec<Said>)> = Vec::new();
+    // Each page's drawing, the words on it and the glyphs set on it.
+    let mut drawn: Vec<(String, Vec<Said>, Vec<Placed>)> = Vec::new();
     for pg in &eng.pages {
         let k = pg.index;
-        let ((ink, grey), words) = said(|| page_ink(eng, sp, k, count, title, paper, pages));
+        let page_of = || page_ink(eng, sp, k, count, title, paper, pages);
+        let (((ink, grey), words), placed) = if pages.text { typeset(|| said(page_of)) } else { (said(page_of), Vec::new()) };
         let data = format!("0 g\n{}\n0.4 g\n{}", page(&ink, page_h), page(&grey, page_h));
-        drawn.push((data, if pages.text { words } else { Vec::new() }));
+        drawn.push((data, if pages.text { words } else { Vec::new() }, placed));
     }
-    let fonts = Fonts::of(drawn.iter().flat_map(|(_, w)| w.iter()));
+    let mut fonts = Fonts::new(crate::glyphs::family());
+    let layers: Vec<String> = drawn.iter().map(|(_, words, placed)| fonts.layer(words, placed, page_h)).collect();
     let mut bodies: Vec<String> = Vec::new();
     bodies.push("<< /Type /Catalog /Pages 2 0 R >>".into());
     let kids: Vec<String> = (0..count).map(|k| format!("{} 0 R", 4 + 2 * k)).collect();
@@ -57,13 +65,15 @@ pub(crate) fn pdf(eng: &Engraved, title: &str, paper: &Paper, pages: &Pages) -> 
     // The fonts' objects come after the pages'.
     let first_font = 4 + 2 * count;
     let resources = fonts.resources(first_font);
-    for (k, (data, words)) in drawn.iter().enumerate() {
-        let data = if words.is_empty() { data.clone() } else { format!("{data}\n{}", fonts.layer(words, page_h)) };
+    for (k, ((data, _, _), layer)) in drawn.iter().zip(&layers).enumerate() {
+        let data = if layer.is_empty() { data.clone() } else { format!("{data}\n{layer}") };
         bodies.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources {resources} >>", num(page_w), num(page_h), 5 + 2 * k));
         bodies.push(format!("<< /Length {} >>\nstream\n{data}\nendstream", data.len()));
     }
     bodies.extend(fonts.objects(first_font));
-    let mut out = String::from("%PDF-1.4\n");
+    // Marked content (the music's empty /ActualText) and Type 3 fonts with
+    // descriptors are PDF 1.5's.
+    let mut out = String::from(if fonts.fonts.is_empty() { "%PDF-1.4\n" } else { "%PDF-1.5\n" });
     let mut offsets = Vec::new();
     for (k, body) in bodies.iter().enumerate() {
         offsets.push(out.len());
@@ -106,14 +116,14 @@ fn page_ink(eng: &Engraved, sp: f64, k: usize, count: usize, title: &str, paper:
     let say = |parts: &[PagePart]| words_of(parts, pages.header, title, &at);
     let footer = if odd { spec.odd_footer.as_ref() } else { spec.even_footer.as_ref().or(spec.odd_footer.as_ref()) };
     match footer {
-        Some(line) => grey.extend(line_paths(eng, sp, line, foot_y, e, &say)),
-        None => grey.extend(foot_paths(eng, sp, k, count, title, foot_y)),
+        Some(line) => grey.extend(in_grey(|| line_paths(eng, sp, line, foot_y, e, &say))),
+        None => grey.extend(in_grey(|| foot_paths(eng, sp, k, count, title, foot_y))),
     }
     let header = if odd { spec.odd_header.as_ref() } else { spec.even_header.as_ref().or(spec.odd_header.as_ref()) };
     if let Some(line) = header {
         // Under the top margin, where a screen's pages carry their number.
         let y = paper.top - paper.head_room + 0.72 * e;
-        grey.extend(line_paths(eng, sp, line, y, e, &say));
+        grey.extend(in_grey(|| line_paths(eng, sp, line, y, e, &say)));
     }
     // The copyright at the foot of the first page, over the footer, centred
     // (LilyPond's `oddFooterMarkup` on its first page) — unless the footer
@@ -235,116 +245,315 @@ fn line_paths(eng: &Engraved, sp: f64, line: &PageLine, y: f64, e: f64, say: &dy
     paths
 }
 
-/// The fonts the words are written in: one a face used, every character
-/// numbered once for them all (CID 1, 2…, in the order first written).
-struct Fonts {
-    /// Each character's number.
-    cids: HashMap<char, u16>,
-    /// The characters, by number less one.
-    chars: Vec<char>,
-    /// The faces used, in Regular, Bold, Italic order.
-    faces: Vec<Weight>,
+/// What a Type 3 font of the file holds: the music's glyphs, or one face's
+/// letters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Music,
+    Text(Weight),
 }
 
-const FACES: [(Weight, &str); 3] = [(Weight::Regular, "TeXGyreSchola-Regular"), (Weight::Bold, "TeXGyreSchola-Bold"), (Weight::Italic, "TeXGyreSchola-Italic")];
+/// A Type 3 font of the file: its glyphs, the first coded 1, at most 255.
+struct Type3 {
+    kind: Kind,
+    keys: Vec<GlyphKey>,
+}
+
+/// The fonts a PDF sets its glyphs in (score #1028): the music's glyphs in
+/// one, each face's letters in one — another after each 255 glyphs.
+struct Fonts {
+    family: Family,
+    fonts: Vec<Type3>,
+    codes: HashMap<GlyphKey, (usize, u8)>,
+}
+
+/// A thousand glyph units a staff space or an em: the fonts' matrix. The
+/// glyphs are written y up, as a font's are, so that a reader measures
+/// their words as any others.
+const FONT_MATRIX: &str = "[0.001 0 0 0.001 0 0]";
 
 impl Fonts {
-    fn of<'a>(words: impl Iterator<Item = &'a Said>) -> Self {
-        let mut fonts = Fonts { cids: HashMap::new(), chars: Vec::new(), faces: Vec::new() };
-        let mut used = [false; 3];
-        for w in words {
-            used[face_index(w.weight)] = true;
-            for ch in w.text.chars() {
-                if !fonts.cids.contains_key(&ch) && fonts.chars.len() < 0xFFFE {
-                    fonts.chars.push(ch);
-                    fonts.cids.insert(ch, fonts.chars.len() as u16);
+    fn new(family: Family) -> Self {
+        Fonts { family, fonts: Vec::new(), codes: HashMap::new() }
+    }
+
+    /// The font and the code of `key`, given one the first time.
+    fn code(&mut self, key: GlyphKey) -> (usize, u8) {
+        if let Some(c) = self.codes.get(&key) {
+            return *c;
+        }
+        let kind = match key {
+            GlyphKey::Music(_) => Kind::Music,
+            GlyphKey::Letter(w, _) => Kind::Text(w),
+        };
+        let open = self.fonts.iter().rposition(|f| f.kind == kind && f.keys.len() < 255);
+        let at = open.unwrap_or_else(|| {
+            self.fonts.push(Type3 { kind, keys: Vec::new() });
+            self.fonts.len() - 1
+        });
+        self.fonts[at].keys.push(key);
+        let c = (at, self.fonts[at].keys.len() as u8);
+        self.codes.insert(key, c);
+        c
+    }
+
+    /// The width of `key` in glyph units: a letter's advance (a quarter em
+    /// for one the face has not got), a music glyph's.
+    fn width(key: GlyphKey) -> f64 {
+        match key {
+            GlyphKey::Music(name) => glyph(name).advance * 1000.0,
+            GlyphKey::Letter(w, ch) => letters().face(w).get(&ch).map_or(250.0, |l| l.a),
+        }
+    }
+
+    /// The outline of `key`, in glyph units, y up.
+    fn outline(key: GlyphKey) -> Vec<f64> {
+        let mut f = Fonts::outline_down(key);
+        let mut i = 0;
+        while i < f.len() {
+            let args = crate::text::args_of(f[i]);
+            for v in f.iter_mut().skip(i + 2).take(args).step_by(2) {
+                *v = -*v;
+            }
+            i += 1 + args;
+        }
+        f
+    }
+
+    /// The outline of `key`, in glyph units, y down as the engraver has it.
+    fn outline_down(key: GlyphKey) -> Vec<f64> {
+        match key {
+            GlyphKey::Music(name) => {
+                let mut f = glyph(name).fill.clone();
+                let mut i = 0;
+                while i < f.len() {
+                    let args = crate::text::args_of(f[i]);
+                    for v in f.iter_mut().skip(i + 1).take(args) {
+                        *v *= 1000.0;
+                    }
+                    i += 1 + args;
                 }
+                f
+            }
+            GlyphKey::Letter(w, ch) => letters().face(w).get(&ch).map(|l| l.f.clone()).unwrap_or_default(),
+        }
+    }
+
+    /// A page's words and glyphs, set: the words a run a font, where their
+    /// outlines would have been, the music's glyphs marked as no text.
+    fn layer(&mut self, words: &[Said], placed: &[Placed], page_h: f64) -> String {
+        if words.is_empty() && placed.is_empty() {
+            return String::new();
+        }
+        // Black to begin with: the drawing before ends in the footer's grey.
+        let mut out = String::from("BT\n0 g");
+        let mut grey = false;
+        let mut shade = |out: &mut String, g: bool| {
+            if g != grey {
+                out.push_str(if g { "\n0.4 g" } else { "\n0 g" });
+                grey = g;
+            }
+        };
+        for w in words {
+            shade(&mut out, w.grey);
+            // A run of letters a font, each run from where the last ended.
+            let mut x = w.x;
+            let mut run: Option<(usize, f64, String)> = None;
+            for ch in w.text.chars() {
+                let key = GlyphKey::Letter(w.weight, ch);
+                let (font, code) = self.code(key);
+                if run.as_ref().is_some_and(|r| r.0 != font) {
+                    if let Some((f, at, hex)) = run.take() {
+                        out.push_str(&format!("\n/T{} {} Tf 1 0 0 1 {} {} Tm <{hex}> Tj", f + 1, num4(w.size), num(at), num(page_h - w.y)));
+                    }
+                }
+                run.get_or_insert_with(|| (font, x, String::new())).2.push_str(&format!("{code:02X}"));
+                x += Fonts::width(key) * w.size / 1000.0;
+            }
+            if let Some((f, at, hex)) = run {
+                out.push_str(&format!("\n/T{} {} Tf 1 0 0 1 {} {} Tm <{hex}> Tj", f + 1, num4(w.size), num(at), num(page_h - w.y)));
             }
         }
-        fonts.faces = FACES.iter().enumerate().filter(|(k, _)| used[*k]).map(|(_, f)| f.0).collect();
-        fonts
-    }
-
-    /// The object number of face `k`'s Type 0 font, the map being `first`.
-    fn font_object(first: usize, k: usize) -> usize {
-        first + 1 + 3 * k
-    }
-
-    /// A page's `/Resources`: `/F1` regular, `/F2` bold, `/F3` italic, those used.
-    fn resources(&self, first: usize) -> String {
-        if self.faces.is_empty() {
-            return "<< >>".into();
+        let (letters, music): (Vec<&Placed>, Vec<&Placed>) = placed.iter().partition(|p| matches!(p.key, GlyphKey::Letter(..)));
+        for p in letters {
+            shade(&mut out, p.grey);
+            let (font, code) = self.code(p.key);
+            out.push_str(&format!("\n/T{} {} Tf 1 0 0 1 {} {} Tm <{code:02X}> Tj", font + 1, num4(p.size), num(p.x), num(page_h - p.y)));
         }
-        let named: Vec<String> = self.faces.iter().enumerate().map(|(k, w)| format!("/F{} {} 0 R", face_index(*w) + 1, Fonts::font_object(first, k))).collect();
-        format!("<< /Font << {} >> >>", named.join(" "))
-    }
-
-    /// The words of a page, invisible, each run where its outline is.
-    fn layer(&self, words: &[Said], page_h: f64) -> String {
-        let mut out = String::from("BT 3 Tr");
-        for w in words {
-            let mut hex = String::with_capacity(w.text.len() * 4);
-            for ch in w.text.chars() {
-                if let Some(cid) = self.cids.get(&ch) {
-                    hex.push_str(&format!("{cid:04X}"));
-                }
+        if !music.is_empty() {
+            out.push_str("\n/Span << /ActualText () >> BDC");
+            for p in music {
+                shade(&mut out, p.grey);
+                let (font, code) = self.code(p.key);
+                out.push_str(&format!("\n/T{} {} Tf 1 0 0 1 {} {} Tm <{code:02X}> Tj", font + 1, num4(p.size), num(p.x), num(page_h - p.y)));
             }
-            out.push_str(&format!("\n/F{} {} Tf 1 0 0 1 {} {} Tm <{hex}> Tj", face_index(w.weight) + 1, num(w.size), num(w.x), num(page_h - w.y)));
+            out.push_str("\nEMC");
         }
         out.push_str("\nET");
         out
     }
 
-    /// The objects from `first`: the characters' map to Unicode, then a
-    /// Type 0 font, its CID font and its descriptor a face.
-    fn objects(&self, first: usize) -> Vec<String> {
-        if self.faces.is_empty() {
-            return Vec::new();
+    /// The object number of font `k`, the first font's being `first`: each
+    /// font is its dictionary, its descriptor, its ToUnicode map, then its
+    /// glyphs from code 0.
+    fn font_object(&self, first: usize, k: usize) -> usize {
+        first + self.fonts[..k].iter().map(|f| 4 + f.keys.len()).sum::<usize>()
+    }
+
+    /// A page's `/Resources`: `/T1`, `/T2`… every font of the file.
+    fn resources(&self, first: usize) -> String {
+        if self.fonts.is_empty() {
+            return "<< >>".into();
         }
-        let mut out = vec![self.to_unicode()];
-        for (k, weight) in self.faces.iter().enumerate() {
-            let name = FACES[face_index(*weight)].1;
-            let at = Fonts::font_object(first, k);
-            out.push(format!("<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [{} 0 R] /ToUnicode {first} 0 R >>", at + 1));
-            let face = letters().face(*weight);
-            let widths: Vec<String> = self.chars.iter().map(|ch| num(face.get(ch).map_or(250.0, |l| l.a))).collect();
+        let named: Vec<String> = (0..self.fonts.len()).map(|k| format!("/T{} {} 0 R", k + 1, self.font_object(first, k))).collect();
+        format!("<< /Font << {} >> >>", named.join(" "))
+    }
+
+    /// The name a font goes by in the file.
+    fn font_name(&self, k: usize) -> String {
+        let f = &self.fonts[k];
+        let base = match f.kind {
+            Kind::Music => "EUIMusic".to_string(),
+            Kind::Text(w) => format!("EUI{}", self.family.face_name(w).trim_start_matches("TeXGyre")),
+        };
+        // A second font of a kind, past its first 255 glyphs.
+        let nth = self.fonts[..k].iter().filter(|o| o.kind == f.kind).count();
+        let base = if nth == 0 { base } else { format!("{base}-{}", nth + 1) };
+        // A subset's tag: six capitals, a font's own.
+        let tag = |n: usize| char::from(b'A' + (n % 26) as u8);
+        format!("EUIS{}{}+{base}", tag(k / 26), tag(k))
+    }
+
+    /// Every font's objects, from `first`.
+    fn objects(&self, first: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        for (k, font) in self.fonts.iter().enumerate() {
+            let at = self.font_object(first, k);
+            let name = self.font_name(k);
+            let (mut x0, mut y0, mut x1, mut y1) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            let mut procs = Vec::new();
+            let mut widths = Vec::new();
+            let mut names = Vec::new();
+            for (j, key) in font.keys.iter().enumerate() {
+                let f = Fonts::outline(*key);
+                let w = Fonts::width(*key);
+                let (bx0, by0, bx1, by1) = if f.is_empty() { (0.0, 0.0, 0.0, 0.0) } else { crate::draw::cmds_box(&f) };
+                (x0, y0, x1, y1) = (x0.min(bx0), y0.min(by0), x1.max(bx1), y1.max(by1));
+                let ops = glyph_ops(&f);
+                let body = format!("{} 0 {} {} {} {} d1\n{ops}", num(w), num(bx0.floor()), num(by0.floor()), num(bx1.ceil()), num(by1.ceil()));
+                procs.push(format!("<< /Length {} >>\nstream\n{body}\nendstream", body.len()));
+                widths.push(num(w));
+                names.push(format!("/{}", glyph_name(*key, j + 1)));
+            }
+            let bbox = format!("[{} {} {} {}]", num(x0.floor()), num(y0.floor()), num(x1.ceil()), num(y1.ceil()));
+            let mut charprocs: Vec<String> = names.iter().enumerate().map(|(j, n)| format!("{n} {} 0 R", at + 4 + j)).collect();
+            // Code 0, never set: an empty glyph half an em wide. A reader that
+            // guesses a Type 3 font's size from its first glyph's width
+            // (Poppler: half an em is what it takes a glyph's width to be)
+            // takes the size the words were set at, and finds their spaces.
+            charprocs.insert(0, format!("/g0 {} 0 R", at + 3));
+            let unicode = if font.kind == Kind::Music { String::new() } else { format!(" /ToUnicode {} 0 R", at + 2) };
             out.push(format!(
-                "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 250 /W [1 [{}]] >>",
-                at + 2,
-                widths.join(" ")
+                "<< /Type /Font /Subtype /Type3 /Name /T{} /FontBBox {bbox} /FontMatrix {FONT_MATRIX} /CharProcs << {} >> /Encoding << /Type /Encoding /Differences [0 /g0 {}] >> /FirstChar 0 /LastChar {} /Widths [500 {}] /FontDescriptor {} 0 R{unicode} /Resources << >> >>",
+                k + 1,
+                charprocs.join(" "),
+                names.join(" "),
+                font.keys.len(),
+                widths.join(" "),
+                at + 1
             ));
-            let (flags, angle) = if *weight == Weight::Italic { (98, -12) } else { (34, 0) };
-            out.push(format!("<< /Type /FontDescriptor /FontName /{name} /Flags {flags} /FontBBox [-200 -300 1200 1000] /ItalicAngle {angle} /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 >>"));
+            // Symbolic (4), and italic (64) for the italic face; serif (2) for the words.
+            let (flags, angle) = match font.kind {
+                Kind::Music => (4, 0),
+                Kind::Text(Weight::Italic) => (98, -12),
+                Kind::Text(_) => (34, 0),
+            };
+            out.push(format!("<< /Type /FontDescriptor /FontName /{name} /Flags {flags} /FontBBox {bbox} /ItalicAngle {angle} /Ascent 900 /Descent -300 /CapHeight 700 /StemV 80 >>"));
+            out.push(if font.kind == Kind::Music { "<< >>".into() } else { to_unicode(&font.keys) });
+            out.push("<< /Length 16 >>\nstream\n500 0 0 0 0 0 d1\nendstream".into());
+            out.extend(procs);
         }
         out
     }
+}
 
-    /// The ToUnicode CMap: each number to its character, a hundred a block.
-    fn to_unicode(&self) -> String {
-        let mut map = String::from("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n");
-        map.push_str("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n");
-        map.push_str("1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n");
-        for (block, chars) in self.chars.chunks(100).enumerate() {
-            map.push_str(&format!("{} beginbfchar\n", chars.len()));
-            for (k, ch) in chars.iter().enumerate() {
-                let mut units = String::new();
-                for u in ch.encode_utf16(&mut [0; 2]) {
-                    units.push_str(&format!("{u:04X}"));
-                }
-                map.push_str(&format!("<{:04X}> <{units}>\n", block * 100 + k + 1));
-            }
-            map.push_str("endbfchar\n");
-        }
-        map.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend");
-        format!("<< /Length {} >>\nstream\n{map}\nendstream", map.len())
+/// A glyph's name in its font: a letter's its character's code point,
+/// `uni0041`; a music glyph's its SMuFL name.
+fn glyph_name(key: GlyphKey, k: usize) -> String {
+    match key {
+        GlyphKey::Letter(_, ch) => format!("uni{:04X}", u32::from(ch)),
+        GlyphKey::Music(name) if name.chars().all(|c| c.is_ascii_alphanumeric()) => name.into(),
+        GlyphKey::Music(_) => format!("g{k}"),
     }
 }
 
-fn face_index(w: Weight) -> usize {
-    match w {
-        Weight::Regular => 0,
-        Weight::Bold => 1,
-        Weight::Italic => 2,
+/// The ToUnicode CMap of a face's font: each code to its character.
+fn to_unicode(keys: &[GlyphKey]) -> String {
+    let mut map = String::from("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n");
+    map.push_str("/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n");
+    map.push_str("1 begincodespacerange\n<00> <FF>\nendcodespacerange\n");
+    for (block, chunk) in keys.chunks(100).enumerate() {
+        map.push_str(&format!("{} beginbfchar\n", chunk.len()));
+        for (k, key) in chunk.iter().enumerate() {
+            let GlyphKey::Letter(_, ch) = key else { continue };
+            let mut units = String::new();
+            for u in ch.encode_utf16(&mut [0; 2]) {
+                units.push_str(&format!("{u:04X}"));
+            }
+            map.push_str(&format!("<{:02X}> <{units}>\n", block * 100 + k + 1));
+        }
+        map.push_str("endbfchar\n");
+    }
+    map.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend");
+    format!("<< /Length {} >>\nstream\n{map}\nendstream", map.len())
+}
+
+/// A glyph's outline as a glyph procedure's operators, in glyph units, y
+/// up, filled by the non-zero rule.
+fn glyph_ops(cmds: &[f64]) -> String {
+    if cmds.is_empty() {
+        return String::new();
+    }
+    let mut ops: Vec<String> = Vec::new();
+    let at = |k: usize| cmds.get(k).copied().unwrap_or(0.0);
+    let (mut cx, mut cy) = (0.0, 0.0);
+    let mut k = 0;
+    while k < cmds.len() {
+        match cmds[k] as i64 {
+            c @ (0 | 1) => {
+                (cx, cy) = (at(k + 1), at(k + 2));
+                ops.push(format!("{} {} {}", num(cx), num(cy), if c == 0 { "m" } else { "l" }));
+                k += 3;
+            }
+            2 => {
+                let (qx, qy, ex, ey) = (at(k + 1), at(k + 2), at(k + 3), at(k + 4));
+                let pts = [cx + (qx - cx) * 2.0 / 3.0, cy + (qy - cy) * 2.0 / 3.0, ex + (qx - ex) * 2.0 / 3.0, ey + (qy - ey) * 2.0 / 3.0, ex, ey];
+                ops.push(format!("{} c", pts.iter().map(|v| num(*v)).collect::<Vec<_>>().join(" ")));
+                (cx, cy) = (ex, ey);
+                k += 5;
+            }
+            3 => {
+                ops.push(format!("{} c", (1..7).map(|j| num(at(k + j))).collect::<Vec<_>>().join(" ")));
+                (cx, cy) = (at(k + 5), at(k + 6));
+                k += 7;
+            }
+            _ => {
+                ops.push("h".into());
+                k += 1;
+            }
+        }
+    }
+    ops.push("f".into());
+    ops.join("\n")
+}
+
+/// A number to four decimals at most: a font's size.
+fn num4(v: f64) -> String {
+    let r = (v * 10000.0).round() / 10000.0;
+    if r == r.floor() {
+        format!("{}", r as i64)
+    } else {
+        format!("{r}")
     }
 }
 

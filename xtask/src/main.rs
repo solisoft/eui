@@ -766,6 +766,24 @@ fn main() {
         }
         return;
     }
+    if task == "letters-bin" {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let (Some(regular), Some(bold), Some(italic)) = (args.first(), args.get(1), args.get(2)) else {
+            eprintln!("usage: cargo run -p xtask -- letters-bin <regular.otf> <bold.otf> <italic.otf> > crates/eui-score/data/letters-<family>.bin");
+            std::process::exit(2);
+        };
+        match smufl::letters_bin(regular, bold, italic) {
+            Ok(table) => {
+                use std::io::Write as _;
+                let _ = std::io::stdout().write_all(&table);
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if task == "letters" {
         let args: Vec<String> = std::env::args().skip(2).collect();
         let (Some(regular), Some(bold), Some(italic)) = (args.first(), args.get(1), args.get(2)) else {

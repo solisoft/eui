@@ -24,6 +24,21 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- A score's PDF carries its fonts (score #1028): the music's glyphs and the
+  words' letters are Type 3 fonts made of the outlines the screen draws,
+  each with the glyphs the score uses (`EUIMusic`, `EUISchola-Regular`…),
+  so a page reads the same in any reader with no font installed, its words
+  are text a reader selects and copies, and the file is about half the
+  size. `pdf_outlines` still draws everything as outlines.
+- The words of a score in another family (score #1028): TeX Gyre Pagella
+  or TeX Gyre Termes besides Schola, chosen as LilyPond chooses its roman
+  font — `\paper { property-defaults.fonts.serif = "TeX Gyre Pagella" }`,
+  or `#(define fonts (set-global-fonts #:roman "…"))` — also by the fonts
+  they were made after (Palatino, Times). A name the engraver has not got
+  is warned of, and the words stay in Schola. The letters are packed
+  (`data/letters-*.bin`, `xtask letters-bin`), so the three families weigh
+  about what Schola's JSON did and a half again.
+
 - `eui-score-server`: the score engraver as a WebAssembly module with a
   JSON door (`eui_abi`, `eui_alloc`, `eui_call`, `eui_free`; ABI 1), for a
   Soli server to run from the application (`soli.toml`, `[eui]
