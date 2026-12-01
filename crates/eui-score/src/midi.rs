@@ -172,8 +172,17 @@ fn track(bars: &[Bar], opts: &MidiOptions, holds: &[Hold], voice: &Voice, name: 
                     ev_out.push((t0, 0, tempo(mark.bpm as f64, mark.base)));
                 }
             }
+            // A sudden dynamic (score #1027) strikes its own note only:
+            // `\sfz` and its kin louder than what goes on, `\fp` and `\sfp`
+            // loud, then soft from the next note on.
+            let mut strike = None;
             if let Some(d) = &ev.dynamic {
-                if let Some(v) = volume_of(d) {
+                if let Some((level, after)) = sudden(d) {
+                    strike = Some(if after.is_some() { level } else { level.max(volume + ACCENT) });
+                    if let Some(after) = after {
+                        volume = after;
+                    }
+                } else if let Some(v) = volume_of(d) {
                     volume = v as f64;
                 }
                 hairpin = None;
@@ -187,6 +196,7 @@ fn track(bars: &[Bar], opts: &MidiOptions, holds: &[Hold], voice: &Voice, name: 
             if ev.hairpin.is_some() {
                 hairpin = Some(hairpin_of(bars, bi, ev, volume));
             }
+            let struck = strike.unwrap_or(volume);
             if ev.hairpin_end {
                 hairpin = None;
             }
@@ -196,7 +206,7 @@ fn track(bars: &[Bar], opts: &MidiOptions, holds: &[Hold], voice: &Voice, name: 
             let written: i64 = ev.graces.iter().map(|g| g.ticks).sum();
             if written > 0 {
                 let take = written.min(span / 2).max(1);
-                let vel = (volume + 0.5).clamp(1.0, 127.0) as u8;
+                let vel = (struck + 0.5).clamp(1.0, 127.0) as u8;
                 let mut t = t0;
                 for g in &ev.graces {
                     let len = (g.ticks * take / written).max(1);
@@ -227,13 +237,15 @@ fn track(bars: &[Bar], opts: &MidiOptions, holds: &[Hold], voice: &Voice, name: 
             // What `\partCombine` leaves out of the staff, played all the
             // same (score #412).
             for (off, u) in &ev.unseen {
-                play(&mut ev_out, &mut sounding_unseen, u, at + ev.start + off, u.ticks, volume, channel, bar.fifths);
+                play(&mut ev_out, &mut sounding_unseen, u, at + ev.start + off, u.ticks, struck, channel, bar.fifths, None);
             }
             // A cue is another part's notes, to read: not played.
             if ev.k != Kind::Note || ev.cue {
                 continue;
             }
-            play(&mut ev_out, &mut sounding, ev, t0, span, volume, channel, bar.fifths);
+            // A glissando slides to the next note of its voice (score #1027).
+            let slide = if ev.gliss { slide_to(bars, bi, ev) } else { None };
+            play(&mut ev_out, &mut sounding, ev, t0, span, struck, channel, bar.fifths, slide.as_deref());
         }
         at += bar.length * bar.span.unwrap_or(1);
     }
@@ -272,32 +284,28 @@ fn track(bars: &[Bar], opts: &MidiOptions, holds: &[Hold], voice: &Voice, name: 
     out
 }
 
-/// A note's keys sounded from `t0` for `span` ticks: its scripts' lengths,
-/// its `\afterGrace` notes, its tremolo, a tie into it held on. A note not
-/// laid out in a bar (one `\partCombine` leaves out) has no heads yet:
-/// its pitches are its keys.
+/// A note's keys sounded from `t0` for `span` ticks: its scripts' lengths
+/// and weights, its `\afterGrace` notes, its tremolo, a tie into it held on,
+/// a breath after it, its glissando to `slide` (the next note's keys). A
+/// note not laid out in a bar (one `\partCombine` leaves out) has no heads
+/// yet: its pitches are its keys.
 #[allow(clippy::too_many_arguments)]
-fn play(ev_out: &mut Vec<(i64, i64, Vec<u8>)>, sounding: &mut Vec<(i64, Sounding)>, ev: &crate::parse::Ev, t0: i64, span: i64, volume: f64, channel: i64, fifths: i64) {
+fn play(ev_out: &mut Vec<(i64, i64, Vec<u8>)>, sounding: &mut Vec<(i64, Sounding)>, ev: &crate::parse::Ev, t0: i64, span: i64, volume: f64, channel: i64, fifths: i64, slide: Option<&[i64]>) {
     let heads: Vec<(i64, i64)> = if ev.heads.is_empty() { ev.pitches.iter().map(|p| (p.d, p.alter)).collect() } else { ev.heads.iter().map(|h| (h.d, h.alter)).collect() };
     let has = |n: &str| ev.scripts.iter().any(|sc| sc.name == n);
-    let mut vel = volume;
-    if has("accent") {
-        vel += 20.0;
-    }
-    if has("marcato") {
-        vel += 30.0;
-    }
-    let vel = (vel + 0.5).clamp(1.0, 127.0) as u8;
-    let mut length = span;
-    if has("staccato") {
-        length = span / 2;
-    }
-    if has("staccatissimo") {
-        length = span / 8;
-    }
-    if has("portato") {
-        length = span * 3 / 4;
-    }
+    let (part, weight) = articulation(&has);
+    let vel = ((volume + weight) + 0.5).clamp(1.0, 127.0) as u8;
+    let mut length = span * part.0 / part.1;
+    // A breath after the note takes its time from the note's end (score
+    // #1027): a comma an eighth at most, a quarter of the note; a caesura a
+    // quarter at most, half the note. Not from a note tied on: a note split
+    // at a bar line takes it from its last piece.
+    let breath = match ev.breath.filter(|_| !ev.tie) {
+        Some("caesura") => (WHOLE / 4).min(length / 2),
+        Some(_) => (WHOLE / 8).min(length / 4),
+        None => 0,
+    };
+    length -= breath;
     // `\afterGrace`: the note gives its end, from `after_at` (3/4 of
     // it), to its grace notes, which share that time as written.
     if !ev.after_graces.is_empty() && span > 1 {
@@ -374,6 +382,10 @@ fn play(ev_out: &mut Vec<(i64, i64, Vec<u8>)>, sounding: &mut Vec<(i64, Sounding
         ornamented(ev_out, &heads, ornament, rolled, t0, length, vel, channel, fifths);
         return;
     }
+    if let Some(to) = slide.filter(|_| ev.drums.is_empty() && !heads.is_empty()) {
+        glissando(ev_out, &heads, to, t0, length, vel, channel);
+        return;
+    }
     for &(d, alter) in &heads {
         let key = ev.drums.iter().find(|dr| dr.d == d).map_or_else(|| key_of(d, alter), |dr| dr.key);
         if let Some((_, held)) = sounding.iter_mut().find(|(k, _)| *k == key) {
@@ -390,6 +402,102 @@ fn play(ev_out: &mut Vec<(i64, i64, Vec<u8>)>, sounding: &mut Vec<(i64, Sounding
         match sounding.iter_mut().find(|(k, _)| *k == key) {
             Some(slot) => slot.1 = s,
             None => sounding.push((key, s)),
+        }
+    }
+}
+
+/// How much louder an accent is than the music around it, out of 127.
+const ACCENT: f64 = 20.0;
+
+/// What a note's articulations make of it (score #1027), as a musician
+/// plays them and LilyPond's articulate.ly times them: the part of its value
+/// it sounds (a fraction) and how much harder it is struck. A staccato half
+/// of it, a staccatissimo a quarter, struck a little harder; a portato (or a
+/// tenuto and a staccato together) three quarters; a tenuto all of it, with a
+/// little weight; an accent harder; a marcato harder still and detached,
+/// three quarters. A note with none sounds all of it, as struck.
+fn articulation(has: &dyn Fn(&str) -> bool) -> ((i64, i64), f64) {
+    let mut weight = 0.0;
+    if has("accent") {
+        weight += ACCENT;
+    }
+    if has("marcato") {
+        weight += 30.0;
+    }
+    if has("tenuto") {
+        weight += 8.0;
+    }
+    if has("staccatissimo") {
+        weight += 6.0;
+    }
+    let part = if has("staccatissimo") {
+        (1, 4)
+    } else if has("portato") || (has("tenuto") && has("staccato")) {
+        (3, 4)
+    } else if has("staccato") {
+        (1, 2)
+    } else if has("marcato") && !has("tenuto") {
+        (3, 4)
+    } else {
+        (1, 1)
+    };
+    (part, weight)
+}
+
+/// A dynamic that is sudden (score #1027): its note's level, and the level
+/// the music goes on at — none for those that strike one note only.
+fn sudden(d: &str) -> Option<(f64, Option<f64>)> {
+    Some(match d {
+        "sf" | "sfz" | "fz" | "rf" | "rfz" | "sff" => (volume_of(d).unwrap_or(114) as f64, None),
+        "fp" => (102.0, Some(64.0)),
+        "sfp" => (114.0, Some(64.0)),
+        _ => return None,
+    })
+}
+
+/// The keys of the next note of `ev`'s voice after it, in bar `bi` or later:
+/// where its glissando goes. None when there is none.
+fn slide_to(bars: &[Bar], bi: usize, ev: &crate::parse::Ev) -> Option<Vec<i64>> {
+    let after = bars.get(bi)?.tick0 + ev.start + ev.ticks * ev.mm.unwrap_or(1);
+    bars[bi..]
+        .iter()
+        .flat_map(|bar| bar.items.iter().map(move |n| (bar.tick0 + n.start, n)))
+        .filter(|(at, n)| *at >= after && n.k == Kind::Note && n.voice == ev.voice && !n.cue)
+        .min_by_key(|(at, _)| *at)
+        .map(|(_, n)| if n.heads.is_empty() { n.pitches.iter().map(|p| key_of(p.d, p.alter)).collect() } else { n.heads.iter().map(|h| key_of(h.d, h.alter)).collect() })
+}
+
+/// A glissando from `heads` to the keys `to` (score #1027): each note held
+/// for the first half of `length`, then every key between it and its
+/// partner in `to` (lowest to lowest, the rest in order) in turn over the
+/// second half, a little softer. A note going to its own key is held.
+fn glissando(ev_out: &mut Vec<(i64, i64, Vec<u8>)>, heads: &[(i64, i64)], to: &[i64], t0: i64, length: i64, vel: u8, channel: i64) {
+    let mut from: Vec<i64> = heads.iter().map(|&(d, alter)| key_of(d, alter)).collect();
+    from.sort_unstable();
+    let mut to = to.to_vec();
+    to.sort_unstable();
+    let end = t0 + length.max(1);
+    let mid = t0 + length / 2;
+    let soft = vel.saturating_sub(10).max(1);
+    for (k, &key) in from.iter().enumerate() {
+        let target = to.get(k).or(to.last()).copied().unwrap_or(key);
+        let steps = (target - key).abs() - 1;
+        if steps <= 0 || mid >= end {
+            ev_out.push((t0, 1, vec![(144 + channel) as u8, key as u8, vel]));
+            ev_out.push((end, 0, vec![(128 + channel) as u8, key as u8, 64]));
+            continue;
+        }
+        ev_out.push((t0, 1, vec![(144 + channel) as u8, key as u8, vel]));
+        ev_out.push((mid, 0, vec![(128 + channel) as u8, key as u8, 64]));
+        let room = end - mid;
+        let dir = (target - key).signum();
+        // As many as the room takes, a tick each at the least.
+        let count = steps.min(room);
+        for j in 0..count {
+            let pass = key + dir * (1 + j * steps / count);
+            let (from_t, to_t) = (mid + j * room / count, mid + (j + 1) * room / count);
+            ev_out.push((from_t, 1, vec![(144 + channel) as u8, pass.clamp(0, 127) as u8, soft]));
+            ev_out.push((to_t, 0, vec![(128 + channel) as u8, pass.clamp(0, 127) as u8, 64]));
         }
     }
 }
