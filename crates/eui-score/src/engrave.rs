@@ -1217,18 +1217,23 @@ fn poly_cols(bar: &mut Bar, shortest: i64) {
                 col.right = col.right.max(ev.right + hw);
             }
         }
-        // A third or fourth voice stands a head to the right of the first two
-        // where they sound together, as LilyPond's \voiceThree and \voiceFour do.
-        let inner = col.members.iter().any(|m| bar.items[m.1].k == Kind::Note && bar.items[m.1].voice.is_none_or(|v| v <= 2));
-        if inner {
-            for m in col.members.clone() {
-                let ev = &mut bar.items[m.1];
-                if ev.k == Kind::Note && ev.voice.is_some_and(|v| v >= 3) {
-                    let hw = ev.head_w.unwrap_or(1.2);
-                    let at = ev.shift.unwrap_or(0.0) + hw;
-                    ev.shift = Some(at);
-                    col.right = col.right.max(ev.right + at);
-                }
+        // A third voice stands a head to the right of the first where they
+        // sound together, a fourth to the right of the second, as LilyPond's
+        // \voiceThree and \voiceFour do: its note collision shifts a column
+        // only past another whose stems go its way. A third voice with no
+        // first beside it meets the second as a first would, and shares a
+        // unison with it — Träumerei's inner voice in the bass, bar 12, stood
+        // a head off the bass on the same notes (score #1071).
+        let sounds = |odd: bool| col.members.iter().any(|m| bar.items[m.1].k == Kind::Note && bar.items[m.1].voice.is_none_or(|v| v <= 2 && (v % 2 == 1) == odd));
+        let (first, second) = (sounds(true), sounds(false));
+        for m in col.members.clone() {
+            let ev = &mut bar.items[m.1];
+            let beside = ev.voice.is_some_and(|v| v >= 3 && if v % 2 == 1 { first } else { second });
+            if ev.k == Kind::Note && beside {
+                let hw = ev.head_w.unwrap_or(1.2);
+                let at = ev.shift.unwrap_or(0.0) + hw;
+                ev.shift = Some(at);
+                col.right = col.right.max(ev.right + at);
             }
         }
         // A voice standing to the right keeps its accidentals left of the

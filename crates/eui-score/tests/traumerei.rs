@@ -308,3 +308,37 @@ fn an_inner_voice_slur_does_not_cross_the_melody_slur() {
     let set = slurs("^(");
     assert!(set.iter().filter(|s| s.1).count() >= 2, "a slur written over (^() went under: {set:?}");
 }
+
+/// A note's voice, its place and how far it stands aside.
+type Placed = (u8, f64, f64);
+
+/// Bar 12: the inner voice, a third voice gone down into the bass staff,
+/// plays the bass's own notes. With no first voice beside it, it meets the
+/// second as a first voice would: they share each unison head, as
+/// LilyPond's note collision merges them; it stood a head to the right of
+/// the bass on the same notes. Beside a first voice, a third still stands
+/// to its right.
+#[test]
+fn a_third_voice_shares_a_unison_with_the_second_when_no_first_sounds() {
+    let xs = |src: &str| -> Vec<Placed> {
+        let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+        eng.staves[0][0].items.iter().filter(|e| e.k == eui_score::parse::Kind::Note).map(|e| (e.voice.unwrap_or(1), e.x, e.shift.unwrap_or(0.0))).collect()
+    };
+    let shared = xs(r#"\new Staff << \clef bass \time 2/4
+      \new Voice { \voiceOne s2 }
+      \new Voice { \voiceThree g8 g, a, a, }
+      \new Voice { \voiceTwo g8 g, a, a, } >>"#);
+    let threes: Vec<&Placed> = shared.iter().filter(|n| n.0 == 3).collect();
+    let twos: Vec<&Placed> = shared.iter().filter(|n| n.0 == 2).collect();
+    assert_eq!((threes.len(), twos.len()), (4, 4));
+    for k in 0..4 {
+        let (three, two) = (threes[k], twos[k]);
+        assert!((three.1 + three.2 - two.1 - two.2).abs() < 1e-6, "unison {k}: the third voice stands {} off the second", three.1 + three.2 - two.1 - two.2);
+    }
+    let beside = xs(r#"\new Staff << \clef bass \time 2/4
+      \new Voice { \voiceOne c'4 c' }
+      \new Voice { \voiceThree g4 g }
+      \new Voice { \voiceTwo e4 e } >>"#);
+    let three = beside.iter().find(|n| n.0 == 3).unwrap();
+    assert!(three.2 > 0.0, "beside a first voice, a third stands to its right");
+}

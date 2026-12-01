@@ -496,6 +496,12 @@ release. A wire change lands here first, is released, and then the pin moves.
   Träumerei's inner voice, slurred over its notes as a third voice is,
   cut through the melody's long slur; it now goes under its notes. The
   longer slur keeps its side, and a side that is set is kept.
+- A score's third voice stands a head to the right of the first voice
+  only, and a fourth of the second, as LilyPond's note collision shifts a
+  column only past one whose stems go its way (score #1071): with no first
+  voice beside it, a third voice meets the second as a first would and
+  shares a unison head with it — Träumerei's inner voice in the bass stood
+  a head off the bass on the same notes.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through
