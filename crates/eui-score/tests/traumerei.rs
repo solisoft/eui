@@ -262,3 +262,21 @@ fn a_slur_down_to_the_bass_leaves_a_switch_side_that_runs_through_the_melody() {
     let (slur, bottom_line) = top("^(");
     assert!(slur < bottom_line, "a slur written over (^() went under: its top at {slur}");
 }
+
+/// Bars 15–16 written with no side for the slur that takes the inner voice
+/// down to the bass: over its notes it had to arch far over the system to
+/// go round them, then fall to the bass. A side left to the notes yields to
+/// the other when that one arches far less, and the slur goes under.
+#[test]
+fn a_slur_down_to_the_bass_with_no_side_does_not_arch_over_the_system() {
+    let src = r#"\new PianoStaff <<
+      \new Staff = "up" << \key f \major \time 4/4
+        \new Voice { \voiceOne f''8 a'' d'' e'' f''4. e''8 | d''4. a'8 ~ a'4 g' }
+        \new Voice { \voiceTwo d''4. s8 s2 | s4. g'8 f'4 e' }
+        \new Voice { \voiceThree s4. bes'8( a' d'') f'( g' | f' a' \change Staff = "down" d') <cis' e'> s4 s8 s8 } >>
+      \new Staff = "down" { \clef bass \key f \major \time 4/4 d4. <g, cis>8 <a, d>4. bes,8 | a,2 ~ a,8 bes, ~ bes, c, } >>"#;
+    let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+    let sys = &eng.systems[0];
+    let top = sys.cross.iter().filter(|c| c.len() > 8).map(|c| top_of(c)).fold(f64::INFINITY, f64::min);
+    assert!(top > sys.offsets[0], "the slur arches to {top}, over the upper staff's top line at {}", sys.offsets[0]);
+}

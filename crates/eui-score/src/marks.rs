@@ -861,6 +861,12 @@ impl Bow {
     pub(crate) fn points(&self, s: f64) -> [(f64, f64); 4] {
         [(self.xa, self.ya), (self.xa + self.inset, self.ya + s * self.ca), (self.xb - self.inset, self.yb + s * self.cb), (self.xb, self.yb)]
     }
+
+    /// How far its control points stand out of the line between its ends:
+    /// how much it had to arch to clear what it goes round.
+    pub(crate) fn lift(&self) -> f64 {
+        self.ca.max(self.cb)
+    }
 }
 
 /// How far out its control points stand for a slur of LilyPond's height

@@ -546,10 +546,12 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
                 // force (`\slurUp` a bar before) rather than on the slur's
                 // own note (`^(`): where it would run the slur through the
                 // notes of other voices and the other side would run it
-                // through fewer, the other side, as an engraver sets it —
-                // Träumerei's bars 11–12, an inner voice going down to the
-                // bass, rose through the melody and fell across the upper
-                // staff (score #1071).
+                // through fewer, or arch it far higher to go round its own,
+                // the other side, as an engraver sets it — Träumerei's bars
+                // 11–12, an inner voice going down to the bass, rose through
+                // the melody and fell across the upper staff; bars 15–16,
+                // written with no side, arched high over the system
+                // (score #1071).
                 let own = if kind == CurveKind::Phrase { a.phrase_dir } else { a.slur_dir };
                 if own == 0 && sf == sl {
                     // How many notes of the other voices the slur would run
@@ -587,8 +589,12 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
                         }
                         n
                     };
+                    let arch = |o: bool| {
+                        let (xa, ya, xb, yb, dir) = ends(o);
+                        slur_bow(&avoid(o), xa, ya, xb, yb, dir).lift()
+                    };
                     let (mine, other) = (hits(over), hits(!over));
-                    if mine > 0 && other < mine {
+                    if (mine > 0 && other < mine) || (other <= mine && arch(over) > arch(!over) + ARCH_YIELD) {
                         over = !over;
                     }
                 }
@@ -671,6 +677,10 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
         systems[si].kneed.push(k);
     }
 }
+
+/// How much higher, in staff spaces, a cross-staff slur must arch on the
+/// side left to it than on the other before it takes the other.
+const ARCH_YIELD: f64 = 3.0;
 
 /// Where a slur meets a note of a cross-staff curve: over or under its
 /// heads, or at its stem's end where the stem points that way and is its own.
