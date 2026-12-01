@@ -10,7 +10,7 @@ use crate::engrave::{
     acc_name, barline_parts, barline_width, beam_levels, beam_y, church_width, clef_glyph, digits, flag_name, flags, head_name, key_cancel, part_width, rest_name, stem_x, time_glyph, time_width,
     y_of, Courtesy, Engraved, Line, System, GRACE_K,
 };
-use crate::glyphs::{glyph, letters, Weight};
+use crate::glyphs::{glyph, glyphs, letters, Weight};
 use crate::marks::{dyn_letters, figure_width, glyph_run_w, mark_em, ottava_em, rest_lift, run_em, verse_gap, voice_of, DynEl, MarkPlace, OttavaPlace, TempoMark, TupletPlace, Volta};
 use crate::measure::{clef_mid, Bar, Beam, Opening};
 use crate::parse::{modulo, ArpStyle, Clef, Ev, GraceKind, GroupKind, Kind, Run, Sign, StaffKind, Syllable};
@@ -205,11 +205,108 @@ pub(crate) struct Said {
     pub y: f64,
     /// Their em.
     pub size: f64,
+    /// Drawn in grey: a page's header or footer ([`in_grey`]).
+    pub grey: bool,
 }
 
 thread_local! {
     /// The words drawn while [`said`] listens; none otherwise.
     static SAID: RefCell<Option<Vec<Said>>> = const { RefCell::new(None) };
+    /// What is drawn now is drawn in grey.
+    static GREY: Cell<bool> = const { Cell::new(false) };
+    /// The glyphs set in a font while [`typeset`] listens, and the glyphs
+    /// it knows by their outlines; none otherwise.
+    static TYPESET: RefCell<Option<Typeset>> = const { RefCell::new(None) };
+}
+
+/// `f`'s answer, what it draws marked grey.
+pub(crate) fn in_grey<T>(f: impl FnOnce() -> T) -> T {
+    let before = GREY.with(|g| g.replace(true));
+    let out = f();
+    GREY.with(|g| g.set(before));
+    out
+}
+
+/// A glyph a font sets (score #1028): a music glyph by its SMuFL name, or a
+/// letter of a face of the family the words are set in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum GlyphKey {
+    /// A music glyph.
+    Music(&'static str),
+    /// A letter.
+    Letter(Weight, char),
+}
+
+/// A glyph set where its outline would have been drawn: its origin, in
+/// pixels, y down, at `size` pixels a unit — a staff space for a music
+/// glyph, an em for a letter.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Placed {
+    /// Which.
+    pub key: GlyphKey,
+    /// Its origin…
+    pub x: f64,
+    /// …on this baseline.
+    pub y: f64,
+    /// How large.
+    pub size: f64,
+    /// Drawn in grey.
+    pub grey: bool,
+}
+
+/// What [`typeset`] gathers.
+struct Typeset {
+    /// Each glyph's and letter's outline, by where its commands are.
+    known: std::collections::HashMap<usize, GlyphKey>,
+    /// The glyphs set so far.
+    placed: Vec<Placed>,
+}
+
+/// `f`'s answer, and every glyph it drew — the music's and the letters' —
+/// set as a font sets it rather than drawn as an outline: a PDF's fonts,
+/// embedded (score #1028). The words drawn are [`said`]'s, and are not
+/// drawn either; what is neither (a beam, a slur, a staff line) is drawn as
+/// before. Each glyph still counts what its outline would have against the
+/// drawing's backstop.
+pub(crate) fn typeset<T>(f: impl FnOnce() -> T) -> (T, Vec<Placed>) {
+    let mut known = std::collections::HashMap::new();
+    for (name, g) in glyphs() {
+        if !g.fill.is_empty() {
+            known.insert(g.fill.as_ptr() as usize, GlyphKey::Music(name.as_str()));
+        }
+    }
+    let faces = letters();
+    for weight in [Weight::Regular, Weight::Bold, Weight::Italic] {
+        for (ch, l) in faces.face(weight) {
+            if !l.f.is_empty() {
+                known.insert(l.f.as_ptr() as usize, GlyphKey::Letter(weight, *ch));
+            }
+        }
+    }
+    let outer = TYPESET.with(|t| t.replace(Some(Typeset { known, placed: Vec::new() })));
+    let out = f();
+    let placed = TYPESET.with(|t| t.replace(outer)).map(|t| t.placed).unwrap_or_default();
+    (out, placed)
+}
+
+/// Whether [`typeset`] listens.
+fn typesetting() -> bool {
+    TYPESET.with(|t| t.borrow().is_some())
+}
+
+/// The outline `cmds` set as a glyph at `(x, y)` px, `size` px a unit, when
+/// [`typeset`] listens and knows it — or, past the backstop, not drawn at
+/// all; false when it is to be drawn as an outline.
+fn set_glyph(cmds: &[f64], x: f64, y: f64, size: f64) -> bool {
+    TYPESET.with(|t| {
+        let mut t = t.borrow_mut();
+        let Some(t) = t.as_mut() else { return false };
+        let Some(key) = t.known.get(&(cmds.as_ptr() as usize)).copied() else { return false };
+        if room_for(cmds.len()) {
+            t.placed.push(Placed { key, x, y, size, grey: GREY.with(Cell::get) });
+        }
+        true
+    })
 }
 
 /// `f`'s answer, and every word drawn while it ran.
@@ -365,6 +462,10 @@ impl Pen<'_> {
             self.push(bbox_path(x + x0 * k, y + y0 * k, x + x1 * k, y + y1 * k, sp));
             return;
         }
+        // In a PDF's font, counted as its outline would be.
+        if !cmds.is_empty() && set_glyph(cmds, x * sp, y * sp, k * sp) {
+            return;
+        }
         self.push(fill_k(cmds, x, y, k, sp));
     }
 
@@ -390,17 +491,24 @@ impl Pen<'_> {
             let sp = self.sp;
             SAID.with(|s| {
                 if let Some(list) = s.borrow_mut().as_mut() {
-                    list.push(Said { text: words.to_string(), weight, x: x * sp, y: y * sp, size: em * sp });
+                    list.push(Said { text: words.to_string(), weight, x: x * sp, y: y * sp, size: em * sp, grey: GREY.with(Cell::get) });
                 }
             });
         }
+        // Set in a PDF's font (score #1028): the words are said, and only
+        // counted here as their outlines would be.
+        let set = typesetting() && !BOXES.with(Cell::get) && SAID.with(|s| s.borrow().is_some());
         let face = letters().face(weight);
         let k = em / 1000.0;
         let mut at = x;
         for ch in words.chars() {
             match face.get(&ch) {
                 Some(g) => {
-                    if !g.f.is_empty() {
+                    if set {
+                        if !g.f.is_empty() {
+                            room_for(g.f.len());
+                        }
+                    } else if !g.f.is_empty() {
                         let sp = self.sp;
                         if BOXES.with(Cell::get) {
                             let (x0, y0, x1, y1) = cmds_box(&g.f);

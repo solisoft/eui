@@ -2046,6 +2046,12 @@ pub struct PaperSpec {
     pub score_markup_spacing: Spacing,
     /// `max-systems-per-page`: at most so many systems on a page.
     pub max_systems_per_page: Option<usize>,
+    /// The font the words are set in, as the source names it (score
+    /// #1028): `property-defaults.fonts.serif = "TeX Gyre Pagella"`, or
+    /// `#(define fonts (set-global-fonts #:roman "…"))` as LilyPond 2.20
+    /// wrote it. A name the engraver has no family for is warned of, and
+    /// the words keep TeX Gyre Schola ([`PaperSpec::family`]).
+    pub font: Option<String>,
     /// `page-count`: the music on so many pages.
     pub page_count: Option<usize>,
     /// `system-count`: the music on so many systems.
@@ -3430,6 +3436,26 @@ fn preamble(toks: &[Tok], mut i: usize, st: &mut Base) -> Result<usize, ScoreErr
     Ok(i)
 }
 
+impl PaperSpec {
+    /// The family the words are set in: the one the source names, TeX Gyre
+    /// Schola where it names none or one the engraver has not got.
+    pub fn family(&self) -> crate::glyphs::Family {
+        self.font.as_deref().and_then(crate::glyphs::Family::named).unwrap_or_default()
+    }
+}
+
+/// The words' font named `name` at `at` (score #1028), kept; warned of when
+/// the engraver has no family for it.
+fn set_font(paper: &mut PaperSpec, name: &str, at: usize) {
+    use crate::glyphs::Family;
+    let name = name.trim();
+    if Family::named(name).is_none() {
+        let have: Vec<&str> = Family::ALL.iter().map(|f| f.name()).collect();
+        warn(format!("the font \"{name}\" is not one the engraver has: the words stay in {} (it has {})", Family::default().name(), have.join(", ")), at);
+    }
+    paper.font = Some(name.to_string());
+}
+
 /// `#(set-paper-size "letter")` or `#(set-global-staff-size 18)` at `i` (a
 /// `#`), into `paper`; any other Scheme is left to be skipped.
 fn scheme_paper(toks: &[Tok], i: usize, paper: &mut PaperSpec) {
@@ -3444,6 +3470,21 @@ fn scheme_paper(toks: &[Tok], i: usize, paper: &mut PaperSpec) {
             }
         }
         "set-global-staff-size" => paper.staff_size = number_at(toks, i + 3).map(|(n, _)| n).filter(|n| (8.0..=40.0).contains(n)),
+        // `#(define fonts (set-global-fonts #:roman "TeX Gyre Pagella" …))`,
+        // or before it `(make-pango-font-tree "roman" "sans" "typewriter" factor)`:
+        // the words' font (score #1028).
+        "define" if toks.get(i + 3).is_some_and(|t| t.t == T::Word && t.v == "fonts") => {
+            let end = scheme_end(toks, i).unwrap_or(i + 4).min(toks.len());
+            let tree = (i + 4..end).any(|k| toks[k].t == T::Word && toks[k].v == "make-pango-font-tree");
+            let roman = (i + 4..end).find_map(|k| {
+                let named = toks[k].t == T::Word && toks[k].v == "roman" && is(toks, k.wrapping_sub(1), T::Sym(':'));
+                named.then(|| toks.get(k + 1).filter(|t| t.t == T::Str)).flatten()
+            });
+            let first = || (i + 4..end).map(|k| &toks[k]).find(|t| t.t == T::Str);
+            if let Some(name) = roman.or_else(|| if tree { first() } else { None }) {
+                set_font(paper, &name.v, name.at);
+            }
+        }
         _ => {}
     }
 }
@@ -3584,6 +3625,31 @@ fn paper_block(toks: &[Tok], i: usize, paper: &mut PaperSpec) -> Result<usize, S
                 let (line, after) = page_markup(toks, j + 3)?;
                 *slot = Some(line);
                 j = after;
+                continue;
+            }
+        }
+        // `property-defaults.fonts.serif = "TeX Gyre Pagella"` (LilyPond
+        // 2.24): the words' font (score #1028). The sans and the typewriter
+        // fonts the engraver does not set any words in.
+        if t.t == T::Word
+            && t.v == "property-defaults"
+            && is(toks, j + 1, T::Sym('.'))
+            && toks.get(j + 2).is_some_and(|f| f.v == "fonts")
+            && is(toks, j + 3, T::Sym('.'))
+            && is(toks, j + 5, T::Sym('='))
+        {
+            let key = toks.get(j + 4).map_or("", |k| k.v.as_str());
+            let mut k = j + 6;
+            while is(toks, k, T::Sym('#')) {
+                k += 1;
+            }
+            if let Some(name) = toks.get(k).filter(|n| n.t == T::Str) {
+                if key == "serif" || key == "roman" {
+                    set_font(paper, &name.v, name.at);
+                } else {
+                    warn(format!("\\paper's property-defaults.fonts.{key} is not read: the words are set in the serif font"), t.at);
+                }
+                j = k + 1;
                 continue;
             }
         }

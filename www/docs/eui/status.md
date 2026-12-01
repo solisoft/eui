@@ -443,8 +443,10 @@ ship with, per `spec/07-bytecode.md`, now normative.
 **`eui-score` — the score engraver, native.** The catalogue's `score()`
 engraver (`eui_builders_score.sl`, below) ported to Rust function for
 function, so lang can call it instead of interpreting it: the same
-Emmentaler outlines and TeX Gyre Schola letters (`data/`, read from the
-same JSON the Soli tables were written from), the same spacing, breaking,
+Emmentaler outlines and TeX Gyre Schola letters (`data/`, the same
+numbers the Soli tables were written from; the letters packed in
+`letters-schola.bin`, with TeX Gyre Pagella's and Termes' beside them for
+a source that names them, score #1028), the same spacing, breaking,
 stem, beam, slur, tuplet, dynamic and page rules, the same MIDI and PDF
 writers. 10 024 lines since protocol 11 (6 482 before it); `serde_json` its
 one dependency, for the font data.

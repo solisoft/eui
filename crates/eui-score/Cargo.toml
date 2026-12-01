@@ -8,8 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-# The glyph outlines and the letters, read once from the JSON the font
-# tools wrote (`data/`), as the Soli engraver reads the same numbers.
+
+[build-dependencies]
+# The music glyphs' JSON (`data/smufl.json`, as the font tools wrote it and
+# the Soli engraver reads it) is packed when the crate is built (`build.rs`):
+# the engraver reads the same numbers without a JSON reader in it, which
+# the browser's module would otherwise carry (score #1028).
+serde_json = "1"
+
+[dev-dependencies]
 serde_json = "1"
 
 [lints]

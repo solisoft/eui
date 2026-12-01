@@ -1,5 +1,5 @@
-//! The words a score prints, in TeX Gyre Schola's outlines
-//! (`eui_builders_score.sl`, "Text").
+//! The words a score prints, in the outlines of its family of letters
+//! (TeX Gyre Schola unless it names another; `eui_builders_score.sl`, "Text").
 
 use std::collections::HashMap;
 

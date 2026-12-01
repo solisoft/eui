@@ -762,3 +762,82 @@ pub(crate) fn letters(regular: &str, bold: &str, italic: &str, licence: Option<&
     let _ = writeln!(s, "end");
     Ok(s)
 }
+
+/// A number as the letters' tables carry it: zigzag, then seven bits a byte.
+fn varint(n: i64, out: &mut Vec<u8>) {
+    let mut z = ((n << 1) ^ (n >> 63)) as u64;
+    loop {
+        let byte = (z & 0x7f) as u8;
+        z >>= 7;
+        if z == 0 {
+            out.push(byte);
+            return;
+        }
+        out.push(byte | 0x80);
+    }
+}
+
+/// One face's letters as `crates/eui-score/data/letters-*.bin` carries
+/// them (`eui_score::glyphs`, "The letters' tables"): their count, then
+/// each letter — its character, its divisor (1: whole thousandths of an
+/// em), its advance, its commands, and each point as the step from the one
+/// before.
+fn letter_bin(path: &str, out: &mut Vec<u8>) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let face = ttf_parser::Face::parse(&bytes, 0).map_err(|e| format!("{path}: {e}"))?;
+    let per_em = f32::from(face.units_per_em());
+    let mut letters = Vec::new();
+    for ch in text_chars() {
+        let Some(id) = face.glyph_index(ch).filter(|id| id.0 != 0) else { continue };
+        let mut fill = LetterFill { per_em, out: Vec::new() };
+        // A space has an advance and no outline: kept, with nothing to fill.
+        let _ = face.outline_glyph(id, &mut fill);
+        let advance = face.glyph_hor_advance(id).map_or(0, |a| round_half_up(f32::from(a) * 1000.0 / per_em));
+        letters.push((ch, advance, fill.out));
+    }
+    varint(letters.len() as i64, out);
+    for (ch, advance, f) in letters {
+        varint(i64::from(u32::from(ch)), out);
+        out.push(1);
+        varint(advance, out);
+        let (mut cmds, mut steps) = (Vec::new(), Vec::new());
+        let (mut px, mut py) = (0, 0);
+        let mut i = 0;
+        while i < f.len() {
+            let c = f[i];
+            cmds.push(c as u8);
+            let args = match c {
+                0 | 1 => 2,
+                2 => 4,
+                3 => 6,
+                _ => 0,
+            };
+            for k in (0..args).step_by(2) {
+                let (x, y) = (f.get(i + 1 + k).copied().unwrap_or(0), f.get(i + 2 + k).copied().unwrap_or(0));
+                steps.push(x - px);
+                steps.push(y - py);
+                (px, py) = (x, y);
+            }
+            i += 1 + args;
+        }
+        varint(cmds.len() as i64, out);
+        out.extend_from_slice(&cmds);
+        for s in steps {
+            varint(s, out);
+        }
+    }
+    Ok(())
+}
+
+/// `cargo run -p xtask -- letters-bin <regular.otf> <bold.otf> <italic.otf> > crates/eui-score/data/letters-<family>.bin`:
+/// a text family the engraver can set its words in (score #1028), its
+/// regular, bold and italic faces — the characters [`text_chars`] lists, in
+/// thousandths of an em, y down, the baseline at 0. The accidentals ♭ ♯ ♮
+/// are Emmentaler's, not the family's: `data/accidentals.bin`, for every family.
+pub(crate) fn letters_bin(regular: &str, bold: &str, italic: &str) -> Result<Vec<u8>, String> {
+    let mut out = b"EUIL".to_vec();
+    for path in [regular, bold, italic] {
+        letter_bin(path, &mut out)?;
+    }
+    Ok(out)
+}

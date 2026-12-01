@@ -328,6 +328,9 @@ pub struct Engraved {
     /// between two, after the last (score #1031, #1025) — each piece of one
     /// face where it is set, from the top of the first page down.
     pub after: Vec<AfterWords>,
+    /// The family its words are set in (score #1028): what draws it sets
+    /// them in again.
+    pub family: crate::glyphs::Family,
 }
 
 /// Words written outside the music, of one face and one size, where they
@@ -2775,6 +2778,14 @@ fn system_reach(sys: &System, staves: &[Vec<Bar>]) -> (f64, f64) {
 // ---- The whole --------------------------------------------------------------
 
 pub(crate) fn engrave_parsed(parsed: &Parsed, width: f64, layout: &Layout) -> Result<Engraved, ScoreError> {
+    // Every word measured in the family the source asks for (score #1028).
+    let family = parsed.paper.family();
+    let mut eng = crate::glyphs::with_family(family, || engrave_in_family(parsed, width, layout))?;
+    eng.family = family;
+    Ok(eng)
+}
+
+fn engrave_in_family(parsed: &Parsed, width: f64, layout: &Layout) -> Result<Engraved, ScoreError> {
     let opts = Opts::of(layout, &parsed.paper);
     crate::breaking::with_durations(&parsed.spacing, || {
         // A lone staff with a name beside it — `instrumentName`, in its

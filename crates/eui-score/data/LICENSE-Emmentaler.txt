@@ -12,6 +12,12 @@ here by the SMuFL ones, its time-signature digits are moved to sit
 centred on their origin as SMuFL's do, and the stem anchors are the
 engraver's, at each notehead's edge.
 
+`accidentals.bin` holds three of these glyphs — the flat, the sharp and
+the natural — scaled to the words (a staff space to 0.29 em), which every
+family of letters takes for ♭, ♯ and ♮ in a score's words. A PDF the
+engraver writes embeds the glyphs it uses as a font named EUIMusic, as
+"Emmentaler" is a Reserved Font Name.
+
 The outlines are the font's, and come under its licence:
 
 

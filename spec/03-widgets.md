@@ -1701,8 +1701,13 @@ first page only with `print-first-page-number = ##t` (score #1025); a
 `\pageBreak` between two scores starts the second on a page; a book part's
 own `\paper` sets its pages' headers, footers and numbers — with the header's `copyright` centred
 over the first page's footer and at most `systems-per-page` systems a page;
-every word also written as invisible text under its outline, so a reader
-selects and searches it), and several
+the glyphs — the music's and the words' letters — set in Type 3 fonts the
+file carries, made of the same outlines, so a page reads the same with no
+font installed and a reader selects and searches its words; score #1028),
+the words in the roman font `\paper` names — `property-defaults.fonts.serif
+= "…"`, or `#(define fonts (set-global-fonts #:roman "…"))` — TeX Gyre
+Schola, Pagella or Termes, a name it has not got warned of and set in
+Schola (score #1028), and several
 staves (`\new PianoStaff`
 and `\new GrandStaff` under a brace, `\new StaffGroup` and `\new
 ChoirStaff` under a bracket, `<< … >>`, each `\new Staff \with {

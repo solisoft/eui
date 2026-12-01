@@ -18,16 +18,31 @@ fn tune(paper: &str, header: &str, bars: usize) -> String {
 /// The words of each page of `doc`, as a reader copies them: each `Tj`'s
 /// characters read back through the ToUnicode map.
 fn page_words(doc: &str) -> Vec<Vec<String>> {
-    let mut map: HashMap<String, char> = HashMap::new();
-    if let Some(start) = doc.find("beginbfchar") {
-        for line in doc[start..].lines() {
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() == 2 && parts[0].starts_with('<') && parts[1].starts_with('<') {
-                let cid = parts[0].trim_matches(|c| c == '<' || c == '>').to_string();
-                let units: Vec<u16> = parts[1].trim_matches(|c| c == '<' || c == '>').as_bytes().chunks(4).map(|h| u16::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap()).collect();
-                map.insert(cid, String::from_utf16(&units).unwrap().chars().next().unwrap());
+    // Each object's body, by its number.
+    let mut objects: HashMap<usize, &str> = HashMap::new();
+    for part in doc.split("endobj\n") {
+        if let Some((head, body)) = part.rsplit_once(" 0 obj\n") {
+            if let Ok(n) = head.rsplit('\n').next().unwrap_or(head).parse() {
+                objects.insert(n, body);
             }
         }
+    }
+    // Each font's codes, by its resource name (T1, T2…): its ToUnicode map.
+    let mut maps: HashMap<String, HashMap<String, char>> = HashMap::new();
+    for body in objects.values().filter(|b| b.contains("/Subtype /Type3")) {
+        let name = body.split("/Name /").nth(1).unwrap().split(' ').next().unwrap().to_string();
+        let Some(at) = body.split("/ToUnicode ").nth(1) else { continue };
+        let cmap = objects[&at.split(' ').next().unwrap().parse::<usize>().unwrap()];
+        let mut map = HashMap::new();
+        for line in cmap.lines() {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            if parts.len() == 2 && parts[0].starts_with('<') && parts[1].starts_with('<') && parts[0] != "<00>" {
+                let code = parts[0].trim_matches(|c| c == '<' || c == '>').to_string();
+                let units: Vec<u16> = parts[1].trim_matches(|c| c == '<' || c == '>').as_bytes().chunks(4).map(|h| u16::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap()).collect();
+                map.insert(code, String::from_utf16(&units).unwrap().chars().next().unwrap());
+            }
+        }
+        maps.insert(name, map);
     }
     let mut pages = Vec::new();
     for stream in doc.split("stream\n").skip(1) {
@@ -37,8 +52,11 @@ fn page_words(doc: &str) -> Vec<Vec<String>> {
         }
         let mut words = Vec::new();
         for line in body.lines().filter(|l| l.ends_with("Tj")) {
+            let font = line.trim_start_matches('/').split(' ').next().unwrap();
+            // The music's glyphs say nothing.
+            let Some(map) = maps.get(font) else { continue };
             let hex = line.rsplit('<').next().unwrap().trim_end_matches("> Tj");
-            let text: String = hex.as_bytes().chunks(4).map(|h| map[std::str::from_utf8(h).unwrap()]).collect();
+            let text: String = hex.as_bytes().chunks(2).map(|h| map[std::str::from_utf8(h).unwrap()]).collect();
             words.push(text);
         }
         pages.push(words);
@@ -109,7 +127,7 @@ fn the_pdf_draws_the_headers_footers_and_copyright_and_its_words_are_text() {
     );
     let doc = pdf(&src, "").unwrap();
     assert!(doc.is_ascii());
-    assert!(doc.contains("/ToUnicode") && doc.contains("3 Tr"), "invisible text with its characters' map");
+    assert!(doc.contains("/ToUnicode") && !doc.contains("3 Tr"), "visible text, in fonts with their characters' map");
     let pages = page_words(&doc);
     assert!(pages.len() >= 3);
     let first = &pages[0];
@@ -137,16 +155,14 @@ fn a_header_makes_room_and_nothing_said_draws_as_before() {
     // The default footer, title and "1 / 1", in text as in outline.
     let words = page_words(&pdf(&plain, "").unwrap());
     assert!(words[0].iter().any(|w| w == "1 / 1") && words[0].iter().any(|w| w == "Sonata"));
-    // Without the words, the drawing is the same as the PDF's with them.
+    // Without the fonts, everything is drawn: no text, no font.
     let outlines = pdf_outlines(&plain, "").unwrap();
     assert!(!outlines.contains("Tj") && !outlines.contains("/Font"));
-    let with = pdf(&plain, "").unwrap();
-    let stream = |doc: &str| doc.split("stream\n").nth(1).unwrap().split("\nBT").next().unwrap().split("\nend").next().unwrap().to_string();
-    assert_eq!(stream(&with), stream(&outlines));
-    // No title: the footer's number is the only text, in the regular face alone.
+    // No title: the footer's number is the only text, in the regular face
+    // alone, and the music's glyphs in a font of their own.
     let bare = pdf("{ c'1 }", "").unwrap();
     assert_eq!(page_words(&bare), vec![vec!["1 / 1".to_string()]]);
-    assert!(bare.contains("/F1 ") && !bare.contains("/F2 ") && !bare.contains("TeXGyreSchola-Bold"));
+    assert!(bare.contains("+EUISchola-Regular ") && bare.contains("+EUIMusic ") && !bare.contains("EUISchola-Bold"));
 }
 
 /// The page count and the last page's systems of `src` laid out as written.
