@@ -23,6 +23,7 @@
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+mod beam_placement;
 mod breaking;
 mod combine;
 pub mod cross;
@@ -38,7 +39,6 @@ pub mod measure;
 pub mod midi;
 pub mod parse;
 mod pdf;
-mod quanting;
 pub mod text;
 mod vertical;
 pub mod written;

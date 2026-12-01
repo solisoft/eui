@@ -20,7 +20,8 @@
 //! the distances down a page are LilyPond's springs, the ink kept apart
 //! column by column rather than by its box: the pieces that moved were
 //! looked at again, and written anew; since score #410, so are those whose
-//! beams LilyPond's beam quanting places otherwise.
+//! beams were placed otherwise, and again since score #1111, whose beams
+//! follow the rules of `docs/beams.md`.
 
 #![allow(clippy::indexing_slicing, clippy::arithmetic_side_effects)]
 

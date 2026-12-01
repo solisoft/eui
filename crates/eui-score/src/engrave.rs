@@ -2120,22 +2120,24 @@ pub(crate) fn stems_beams(bars: &mut [Bar]) {
 
 /// As far as a stem goes, to a beam that is kept from it: on and on.
 const STEM_WAY: f64 = 1000.0;
+/// How much a beam coming near another beam's stem matters, against a head's 1.
+const BEAMED_STEM_WEIGHT: f64 = 0.2;
 
-/// What beam `gi` is kept from (LilyPond's `Beam.collision-interfaces`):
+/// What beam `gi` keeps clear of ([`crate::beam_placement::Keepout`]):
 /// between its ends, the heads, accidentals, stems and flags of the notes
 /// that are not its own, a clef, a key or a metre changed in the middle of
 /// the bar, and the other beams `placed`, with their stems — as boxes, y up
 /// from the middle line.
-fn beam_obstacles(bar: &Bar, gi: usize, placed: &[bool]) -> Vec<crate::quanting::QObstacle> {
-    use crate::quanting::QObstacle;
-    let mut out: Vec<QObstacle> = Vec::new();
+fn beam_keepouts(bar: &Bar, gi: usize, placed: &[bool]) -> Vec<crate::beam_placement::Keepout> {
+    use crate::beam_placement::Keepout;
+    let mut out: Vec<Keepout> = Vec::new();
     let Some(own) = bar.beams.get(gi) else { return out };
     let (Some(first), Some(last)) = (own.notes.first().and_then(|&j| bar.items.get(j)), own.notes.last().and_then(|&j| bar.items.get(j))) else { return out };
     let (xa, xb) = (stem_x(first), stem_x(last));
     // A box, y down in the staff's frame, kept when it is under the beam.
     let mut add = |x0: f64, x1: f64, top: f64, bottom: f64, weight: f64| {
         if x1 > xa + 1e-6 && x0 < xb - 1e-6 {
-            out.push(QObstacle { x0, x1, y0: 2.0 - bottom.max(top), y1: 2.0 - top.min(bottom), weight });
+            out.push(Keepout { x0, x1, y0: 2.0 - bottom.max(top), y1: 2.0 - top.min(bottom), weight });
         }
     };
     for (j, ev) in bar.items.iter().enumerate() {
@@ -2168,17 +2170,17 @@ fn beam_obstacles(bar: &Bar, gi: usize, placed: &[bool]) -> Vec<crate::quanting:
                 add(ax + g.bbox[0].min(0.0), ax + right, y + g.bbox[1], y + g.bbox[3], 1.0);
             }
         }
-        // Its stem, as LilyPond counts one: from the chord's far head on
-        // and on the stem's way, so that a beam is drawn to a stem's foot
-        // side or not at all past it — never over its tip. A stem that has
-        // a beam of its own weighs a tenth (`STEM_COLLISION_FACTOR`).
+        // Its stem: from the chord's far head on and on the stem's way, so
+        // that a beam is drawn to a stem's foot side or not at all past it —
+        // never over its tip. A stem that has a beam of its own is a soft
+        // keepout: the eye forgives a beam across a beamed stem.
         let beamed = ev.beam.is_some();
         if ev.base < 2 || ev.xbeam || ev.span_stem {
             continue;
         }
         let far = if ev.up { ev.heads.first() } else { ev.heads.last() }.map_or(0, |h| h.pos);
         let sx = stem_x(ev) - if ev.up { RULE.stem } else { 0.0 };
-        add(sx, sx + RULE.stem, y_of(far), if ev.up { -STEM_WAY } else { STEM_WAY }, if beamed { 0.1 } else { 1.0 });
+        add(sx, sx + RULE.stem, y_of(far), if ev.up { -STEM_WAY } else { STEM_WAY }, if beamed { BEAMED_STEM_WEIGHT } else { 1.0 });
         if !beamed && flags(ev.base) > 0 {
             let g = glyph(&flag_name(ev.base, ev.up));
             let k = mag(ev);
@@ -2243,8 +2245,8 @@ pub(crate) fn stem_x(ev: &Ev) -> f64 {
     }
 }
 
-/// A beam's place, as LilyPond's beam quanting chooses it
-/// ([`crate::quanting`]): its outer edge at its first and last stems.
+/// A beam's place ([`crate::beam_placement`], `docs/beams.md`): its outer
+/// edge at its first and last stems.
 fn beam(bar: &mut Bar, gi: usize, placed: &[bool]) {
     let notes = bar.beams[gi].notes.clone();
     let up = bar.beams[gi].up;
@@ -2254,18 +2256,18 @@ fn beam(bar: &mut Bar, gi: usize, placed: &[bool]) {
     let step = RULE.beam_step * k;
     let dir = if up { 1.0 } else { -1.0 };
     // The staff's frame y up from its middle line, a whole space a line.
-    let stems: Vec<crate::quanting::QStem> = notes
+    let stems: Vec<crate::beam_placement::BeamStem> = notes
         .iter()
         .map(|&j| {
             let ev = &bar.items[j];
             let near = if up { ev.heads.last() } else { ev.heads.first() }.map_or(0, |h| h.pos);
-            crate::quanting::QStem { x: stem_x(ev), head: 2.0 - y_of(near), dir, stack: thick / 2.0 + (n_beams - 1) as f64 * step }
+            crate::beam_placement::BeamStem { x: stem_x(ev), head: 2.0 - y_of(near), dir, stack: thick / 2.0 + (n_beams - 1) as f64 * step }
         })
         .collect();
     let look = notes.first().map(|&j| bar.items[j].look.clone()).unwrap_or_default();
-    let obstacles = beam_obstacles(bar, gi, placed);
+    let keepouts = beam_keepouts(bar, gi, placed);
     let edge = |j: usize| beam_levels(&bar.items[j]).max(1);
-    let spec = crate::quanting::QBeam {
+    let spec = crate::beam_placement::BeamShape {
         count: n_beams,
         edge_counts: (edge(notes[0]), edge(notes[notes.len() - 1])),
         thick,
@@ -2277,9 +2279,9 @@ fn beam(bar: &mut Bar, gi: usize, placed: &[bool]) {
         origin: 0.0,
         lines: &[-2.0, -1.0, 0.0, 1.0, 2.0],
         staff: Some((0.0, -2.0, 2.0)),
-        obstacles: &obstacles,
+        keepouts: &keepouts,
     };
-    let (yl, yr) = crate::quanting::place(&stems, &spec);
+    let (yl, yr) = crate::beam_placement::place_beam(&stems, &spec);
     // Back to the staff's frame, y down, at the outer edge.
     let outer = |y: f64| 2.0 - y - dir * thick / 2.0;
     let (mut q_left, mut q_right) = (outer(yl), outer(yr));
