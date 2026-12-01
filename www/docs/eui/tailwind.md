@@ -295,7 +295,7 @@ gray sides and one indigo — it raises, naming the two colours.
 | `duration-N` | `fast` to 100 ms, `base` to 200, `slow` to 350, `slower` to 700, `slowest` beyond |
 | `backdrop-blur-sm` … `-3xl` | `blur` 4, 8, 12, 16, 24, 40, 64 px |
 | `animate-spin`, `animate-pulse`, `animate-bounce` · `animate-none` | `animation` bits, which combine: `animate-spin animate-pulse` is `["spin", "pulse"]`. Pulse and bounce are protocol 6 (eui 03 §5): Tailwind's keyframes, run from the client's clock, painting only — a bouncing node is hit where it rests |
-| `select-none` | nothing: only editable nodes select text |
+| `select-none` | nothing: EUI lets the user select any `text` node client-side (03 §3.6) and does not expose a server opt-out |
 | `appearance-none`, `list-none`, `resize-none`, `pointer-events-auto`, `antialiased`, `visible`, `outline-0` | nothing: what every node already is — no native look to reset, no list marker, no resize handle (a textarea grows), the pointer taken as usual, glyphs from the client's own rasteriser, no outline |
 
 ### States

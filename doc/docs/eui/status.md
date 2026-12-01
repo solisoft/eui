@@ -2138,8 +2138,9 @@ absolute in every respect, placed across as that `justify` would place it —
 and `PROTOCOL_VERSION` went from 6 to 7. It cost one match in the layout
 and no byte: the record stays 64 bytes. A session below 7 is sent
 `absolute` (`StyleRecord::for_protocol`), placed as it always was; lang's
-encoder takes the three words. The six servers in `clients/` stay at
-protocol 4 and are unchanged. Tests: `an_absolute_child_may_name_its_own_edge_across_a_stack`
+encoder takes the three words. The six servers in `clients/` were at
+protocol 4 at the time (since ported to protocol 11 in the consolidation pass
+below). Tests: `an_absolute_child_may_name_its_own_edge_across_a_stack`
 (eui-layout), `an_absolute_child_naming_its_edge_is_version_7` (eui-proto),
 and in lang `an_absolute_child_naming_its_edge_is_plain_absolute_below_7`.
 
@@ -2181,9 +2182,9 @@ gradient's first stop as a solid `bg` and records without bits 8 and 16
 (`StyleRecord::for_protocol`, and the encoder's `bg`), on the socket, on
 `GET /_eui/view?v=` and through `eui_render`. `SNAPSHOT_AGE` now moves the
 window's clock as well as the list's, which is how a pulse part way down and
-a bounce part way up are photographed. The six servers in `clients/` stay at
-protocol 4 and are unchanged: a gradient or either bit from one of them is
-a view writing the bytes by hand. Tests: `a_gradient_definition_round_trips`,
+a bounce part way up are photographed. The six servers in `clients/` were at
+protocol 4 at the time (since ported to protocol 11 in the consolidation pass
+below). Tests: `a_gradient_definition_round_trips`,
 `a_gradient_is_refused_outside_its_rules`,
 `pulse_and_bounce_and_a_gradient_are_version_6`, `def_gradient_bytes`
 (eui-proto); `a_gradient_is_defined_once_and_named_only_after` (eui-tree);

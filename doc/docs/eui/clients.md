@@ -50,10 +50,14 @@ view, and a render that returns the same tree.
 
 ## What they implement
 
-The whole of [the wire format](/docs/wire-format) — every frame, all nineteen
-ops, the 64-byte style record, flat subtrees, values and handlers — checked in
-each language against the byte vectors that document pins, including the §8
-worked example at exactly 150 bytes.
+The whole of [the wire format](/docs/wire-format) up to **protocol 11** — every
+frame (including pipe-only `Fetch` and `Asset`), all twenty ops (including
+`DefGradient`), the 64-byte style record with automatic protocol downgrades
+(extended `space` steps 13–17, `pulse`/`bounce`, `Position` edge placement),
+flat subtrees (including `score` with automatic 4 KiB UTF-8 chunking), values
+and handlers (`midi`, `score_pick`, `score_info`, `score_edit`) — checked in
+each language against both the §8 worked example at 150 bytes and the canonical
+cross-language vectors in `spec/vectors/protocol-11.json`.
 
 The session of [the transport](/docs/transport): Hello and Welcome with the
 version negotiated, batches with their sequence numbers, events, acks, pings,

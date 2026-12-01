@@ -11,7 +11,7 @@
                 this project and it is not hidden in a later milestone. This page is the
                 other half of the catalogue &mdash; the things a desktop application
                 expects, each one with where it would be fixed and whether anything is
-                actually blocking it. Ten of the ledger&rsquo;s twenty-three rows read
+                actually blocking it. Eleven of the ledger&rsquo;s twenty-three rows read
                 <em>built</em> now, and two events and a password field closed beside
                 them; the page keeps those rather than deleting them: what a gap cost to
                 shut is the most useful thing it leaves behind.
@@ -60,7 +60,7 @@
                     <tr><td>overlay placement</td><td>Two shapes: under its anchor &mdash; left-aligned, flipped up, clamped &mdash; or at the pointer. No start, end or centred, no offset, no arrow</td><td class="part">partial</td></tr>
                     <tr><td>sticky headers</td><td>Sticky positioning is out of layout version 1</td><td class="no">absent</td></tr>
                     <tr><td>grid tracks</td><td><code>N</code> equal columns only; no spanning, no named areas</td><td class="part">partial</td></tr>
-                    <tr><td>text selection</td><td>Inside an editable node only &mdash; a label cannot be selected</td><td class="part">partial</td></tr>
+                    <tr><td>text selection</td><td>Drag-select across any <code>text</code> node, double-click a word, <code>Ctrl+A</code> / <code>Ctrl+C</code>, and client-side find in page (<code>Ctrl+F</code>) — all client-side with zero wire frames (03 &sect;3.6, &sect;3.7)</td><td class="yes">built</td></tr>
                     <tr><td>horizontal scrollbar</td><td>The thumb is computed for the vertical axis alone</td><td class="no">absent</td></tr>
                     <tr><td>exit animation</td><td>A node carrying <code>exit</code> keeps its painting while it leaves, on the accelerate curve</td><td class="yes">built</td></tr>
                     <tr><td>density / font scale</td><td>Plumbed through theme resolution and never set</td><td class="no">inert</td></tr>
