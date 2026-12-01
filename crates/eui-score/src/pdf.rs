@@ -345,7 +345,8 @@ impl Fonts {
         if words.is_empty() && placed.is_empty() {
             return String::new();
         }
-        let mut out = String::from("BT");
+        // Black to begin with: the drawing before ends in the footer's grey.
+        let mut out = String::from("BT\n0 g");
         let mut grey = false;
         let mut shade = |out: &mut String, g: bool| {
             if g != grey {

@@ -96,6 +96,29 @@ fn the_music_is_set_in_its_font_and_the_drawing_is_smaller() {
 }
 
 #[test]
+fn the_words_are_black_and_the_footer_grey_as_the_outlines_were() {
+    let doc = pdf(&song(""), "").unwrap();
+    let stream = doc.split("stream\n").nth(1).unwrap().split("endstream").next().unwrap();
+    let text = stream.split("\nBT\n").nth(1).expect("the words are text");
+    // The colour each run is set in, from the start of the text.
+    let mut colour = "";
+    let mut runs: Vec<(&str, &str)> = Vec::new();
+    for line in text.lines() {
+        if line.ends_with(" g") {
+            colour = line;
+        } else if line.ends_with("Tj") {
+            runs.push((colour, line));
+        }
+    }
+    assert!(text.starts_with("0 g"), "black first: the drawing before ends grey");
+    // The title, in bold, black; the footer's "1 / 1", grey.
+    let title = runs.iter().find(|(_, l)| l.starts_with("/T1 ")).unwrap();
+    assert_eq!(title.0, "0 g", "{title:?}");
+    assert!(runs.iter().any(|(c, _)| *c == "0.4 g"), "the footer is grey");
+    assert!(runs.iter().filter(|(c, _)| *c == "0 g").count() > runs.len() / 2);
+}
+
+#[test]
 fn the_words_are_set_in_the_family_the_source_asks_for() {
     let plain = drawn(&song(""));
     // LilyPond 2.24's way, and the two before it.
