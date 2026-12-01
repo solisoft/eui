@@ -1,9 +1,9 @@
-//! Beams placed as LilyPond's beam quanting places them (score #410): the
-//! slope from the notes, damped; ends that sit on a staff line, straddle
-//! it, hang from it or lie half way, never leaving a thin wedge of white;
-//! stems never shorter than LilyPond's least; concave beams flat; kneed
-//! beams between two staves placed the same way; and a `\crossStaff`
-//! stem's flag at its far end.
+//! Beams placed by the rules of `docs/beams.md` (score #410, #1111): the
+//! slant from the notes, flatter; ends that sit on a staff line, straddle
+//! it, hang from it or lie half way, never leaving a sliver of white;
+//! stems never shorter than their least; concave beams flat; kneed beams
+//! between two staves placed the same way; and a `\crossStaff` stem's flag
+//! at its far end.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic, clippy::arithmetic_side_effects)]
 
@@ -45,10 +45,17 @@ fn every_beam_end_is_on_a_quant_and_every_stem_long_enough() {
         let (l, r) = middles(g);
         assert!(on_quant(l) && on_quant(r), "{l} {r}");
     }
-    // From each head to its innermost beam, LilyPond's least free stem at least.
+    // From each head to its outermost beam's outer edge, the shortest
+    // acceptable stem of `docs/beams.md` §2 at least: 2½ spaces under one
+    // beam, 2¾ under two, 3¼ under three.
     for bar in &e.staves[0] {
         for g in &bar.beams {
-            let free = if g.n >= 2 { 1.25 } else { 2.0 };
+            let shortest = match g.n {
+                ..=1 => 2.5,
+                2 => 2.75,
+                n => 3.25 + 0.5 * (n - 3) as f64,
+            };
+            let free = shortest - RULE.beam - (g.n - 1) as f64 * RULE.beam_step;
             for &j in &g.notes {
                 let ev = &bar.items[j];
                 let near = if g.up { ev.heads.last() } else { ev.heads.first() }.unwrap().pos;
@@ -85,6 +92,9 @@ fn a_concave_beam_is_flat_and_the_settings_hold() {
     // Its middle notes nearer the beam than both ends: flat.
     let concave = &beams(&eng("{ e''8[ a' a' e''] }"))[0];
     assert_eq!(concave.y0, concave.y1);
+    // … even when its outer notes differ.
+    let concave = &beams(&eng("{ e''8[ a' b' f''] }"))[0];
+    assert_eq!(concave.y0, concave.y1);
     // A line up and a line down without a dip: sloped.
     let sloped = &beams(&eng("{ c''8[ d'' e'' f''] }"))[0];
     assert_ne!(sloped.y0, sloped.y1);
@@ -103,7 +113,7 @@ fn a_kneed_beam_lies_between_its_stems_and_follows_both_hands() {
     let k = &e.systems[0].kneed[0];
     // Both hands rise: so does the beam (y down).
     assert!(k.y1 < k.y0, "{} to {}", k.y0, k.y1);
-    // Each stem at least LilyPond's least free length (1.25 under two beams) from its head.
+    // Each stem at least 1¼ spaces from its head to the beam it carries.
     for &(_, from, tip) in &k.stems {
         assert!((tip - from).abs() >= 1.25, "{from} to {tip}");
     }

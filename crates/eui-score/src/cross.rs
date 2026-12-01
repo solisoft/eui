@@ -703,7 +703,7 @@ fn slur_end(ev: &Ev, over: bool) -> (f64, f64) {
 /// system's: the primary beam half way between the notes that stem down to
 /// it and those that stem up, sloped a little as its ends' notes are, each
 /// stem at least [`KNEE_STEM`] long; a shorter value's beams stacked on the
-/// side of the stems that carry them, as LilyPond stacks a kneed beam's.
+/// side of the stems that carry them.
 fn kneed(g: &[At], all: &[Vec<Bar>], offs: &[f64], scales: &[f64]) -> Option<(KneedBeam, Vec<Vec<f64>>)> {
     // A staff drawn smaller (score #407): its heads where its scale puts
     // them, up and down from its top line and across from each note's place.
@@ -750,19 +750,18 @@ fn kneed(g: &[At], all: &[Vec<Bar>], offs: &[f64], scales: &[f64]) -> Option<(Kn
         let towards_head = if notes[k].1.up { side[k] > 0.0 } else { side[k] < 0.0 };
         bt / 2.0 + if towards_head { extra } else { 0.0 }
     };
-    // Its place as LilyPond's beam quanting puts a kneed beam's
-    // (`crate::quanting`), y up: the stems from both sides as long as they
-    // may be, the slope damped and dear, its ends clear of the lines of
-    // both staves.
+    // Its place as any beam's (`crate::beam_placement`), y up: half way
+    // between the stems of both sides, its slant from both, its ends clear
+    // of the lines of both staves.
     let last = notes.len() - 1;
-    let qstems: Vec<crate::quanting::QStem> =
-        notes.iter().enumerate().map(|(k, &(s, e))| crate::quanting::QStem { x: xs[k], head: -near(s, e), dir: if e.up { 1.0 } else { -1.0 }, stack: reach_in(k) }).collect();
+    let beam_stems: Vec<crate::beam_placement::BeamStem> =
+        notes.iter().enumerate().map(|(k, &(s, e))| crate::beam_placement::BeamStem { x: xs[k], head: -near(s, e), dir: if e.up { 1.0 } else { -1.0 }, stack: reach_in(k) }).collect();
     let mut staves: Vec<usize> = notes.iter().map(|n| n.0).collect();
     staves.sort_unstable();
     staves.dedup();
     let lines: Vec<f64> = staves.iter().flat_map(|&s| (0..5).map(move |l| -(offs[s] + sc(s) * f64::from(l)))).collect();
     let look = &notes[0].1.look;
-    let spec = crate::quanting::QBeam {
+    let spec = crate::beam_placement::BeamShape {
         count: n,
         edge_counts: (levels[0], levels[last]),
         thick: bt,
@@ -773,9 +772,9 @@ fn kneed(g: &[At], all: &[Vec<Bar>], offs: &[f64], scales: &[f64]) -> Option<(Kn
         origin: -offs[notes[0].0],
         lines: &lines,
         staff: None,
-        obstacles: &[],
+        keepouts: &[],
     };
-    let (yl, yr) = crate::quanting::place(&qstems, &spec);
+    let (yl, yr) = crate::beam_placement::place_beam(&beam_stems, &spec);
     let slope = -(yr - yl) / dx;
     let b = -yl;
     let y_at = |x: f64| b + slope * (x - x0);
