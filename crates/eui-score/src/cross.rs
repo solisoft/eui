@@ -497,6 +497,17 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
     for (ci, &(kind, f, l)) in plan.curves.iter().enumerate() {
         let (Some(sf), Some(sl)) = (sys_of(f.1), sys_of(l.1)) else { continue };
         let between = plan.under.get(ci).map_or(&[][..], Vec::as_slice);
+        // What a slur on the side `over` goes round: its own notes between
+        // its ends, in its system.
+        let avoid = |over: bool| -> Vec<(f64, f64, f64)> {
+            let mut v = Vec::new();
+            for &m in &between[1..between.len().saturating_sub(1)] {
+                let Some(so) = sys_of(m.1).filter(|&x| x == sf) else { continue };
+                let (x, y) = slur_end(ev(m), over);
+                v.push((x, systems[so].offsets[m.0] + y, SLUR_CLEAR));
+            }
+            v
+        };
         let (a, z) = (ev(f), ev(l));
         let (of, ol) = (systems[sf].offsets[f.0], systems[sl].offsets[l.0]);
         let pieces: Vec<(f64, f64, f64, f64, f64)> = match kind {
@@ -523,12 +534,65 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
                     CurveKind::Phrase => forced(a.phrase_dir, a.look.dir("PhrasingSlur")),
                     _ => forced(a.slur_dir, a.look.dir("Slur")),
                 };
-                let over = written.map_or_else(|| !between.iter().all(|&m| ev(m).up), |d| d > 0);
-                let dir = if over { -1.0 } else { 1.0 };
+                let mut over = written.map_or_else(|| !between.iter().all(|&m| ev(m).up), |d| d > 0);
                 let extra = if kind == CurveKind::Phrase { 0.6 } else { 0.0 };
-                let (xa, ya) = slur_end(a, over);
-                let (xb, yb) = slur_end(z, over);
-                vec![(xa, of + ya + dir * extra, xb, ol + yb + dir * extra, dir)]
+                let ends = |over: bool| {
+                    let dir = if over { -1.0 } else { 1.0 };
+                    let (xa, ya) = slur_end(a, over);
+                    let (xb, yb) = slur_end(z, over);
+                    (xa, of + ya + dir * extra, xb, ol + yb + dir * extra, dir)
+                };
+                // A side left to the notes, or set by a switch still in
+                // force (`\slurUp` a bar before) rather than on the slur's
+                // own note (`^(`): where it would run the slur through the
+                // notes of other voices and the other side would run it
+                // through fewer, the other side, as an engraver sets it —
+                // Träumerei's bars 11–12, an inner voice going down to the
+                // bass, rose through the melody and fell across the upper
+                // staff (score #1071).
+                let own = if kind == CurveKind::Phrase { a.phrase_dir } else { a.slur_dir };
+                if own == 0 && sf == sl {
+                    // How many notes of the other voices the slur would run
+                    // through on the side `o`.
+                    let offs = &systems[sf].offsets;
+                    let hits = |o: bool| {
+                        let (xa, ya, xb, yb, dir) = ends(o);
+                        let p = slur_bow(&avoid(o), xa, ya, xb, yb, dir).points(dir);
+                        let curve: Vec<(f64, f64)> = (0..=40)
+                            .map(|k| {
+                                let t = f64::from(k) / 40.0;
+                                let u = 1.0 - t;
+                                let at = |i: usize| -> (f64, f64) { (p[i].0, p[i].1) };
+                                let (p0, p1, p2, p3) = (at(0), at(1), at(2), at(3));
+                                let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
+                                (w[0] * p0.0 + w[1] * p1.0 + w[2] * p2.0 + w[3] * p3.0, w[0] * p0.1 + w[1] * p1.1 + w[2] * p2.1 + w[3] * p3.1)
+                            })
+                            .collect();
+                        let mut n = 0;
+                        for (st, bars) in all.iter().enumerate() {
+                            for b in f.1.min(l.1)..=f.1.max(l.1) {
+                                let Some(bar) = bars.get(b) else { continue };
+                                for (ii, e) in bar.items.iter().enumerate() {
+                                    if e.k != Kind::Note || between.contains(&(st, b, ii)) || (st, b, ii) == f || (st, b, ii) == l {
+                                        continue;
+                                    }
+                                    let x = e.x + e.head_w.unwrap_or(0.0) / 2.0;
+                                    if x <= xa || x >= xb {
+                                        continue;
+                                    }
+                                    let Some(&(_, cy)) = curve.iter().min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs())) else { continue };
+                                    n += e.heads.iter().filter(|h| (offs[st] + y_of(h.pos) - cy).abs() < 0.6).count();
+                                }
+                            }
+                        }
+                        n
+                    };
+                    let (mine, other) = (hits(over), hits(!over));
+                    if mine > 0 && other < mine {
+                        over = !over;
+                    }
+                }
+                vec![ends(over)]
             }
         };
         let (limit, ratio) = if kind == CurveKind::Tie { (1.0, 0.333) } else { (2.0, 0.25) };
@@ -542,14 +606,7 @@ pub(crate) fn ink(systems: &mut [System], all: &[Vec<Bar>], plan: &Plan) {
                     // ([`slur_bow`]): lifted whole, a slur from the upper staff
                     // down to the lower one stood far off both its notes
                     // (score #1071).
-                    let mut avoid: Vec<(f64, f64, f64)> = Vec::new();
-                    for &m in &between[1..between.len().saturating_sub(1)] {
-                        let e = ev(m);
-                        let Some(so) = sys_of(m.1).filter(|&x| x == sf) else { continue };
-                        let (x, y) = slur_end(e, dir < 0.0);
-                        avoid.push((x, systems[so].offsets[m.0] + y, SLUR_CLEAR));
-                    }
-                    let shape = slur_bow(&avoid, xa, ya, xb, yb, dir);
+                    let shape = slur_bow(&avoid(dir < 0.0), xa, ya, xb, yb, dir);
                     out.push((sf, curve_outline(&shape.points(dir), dir)));
                     continue;
                 }

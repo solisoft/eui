@@ -481,6 +481,12 @@ release. A wire change lands here first, is released, and then the pin moves.
   arch clearing its own notes between, where it was lifted whole off both
   notes — a slur set under its notes ran high over the staff, then down
   through it.
+- A score's slur from one staff to the other takes the other side when the
+  side left to its notes, or set by a switch still in force (`\slurUp` bars
+  before), would run it through other voices' notes and the other would not
+  (score #1071): an inner voice going down to the bass rose through the
+  melody and fell across the upper staff; it now goes under, between the
+  staves. A side written on the slur's note (`^(`, `_(`) is kept.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through

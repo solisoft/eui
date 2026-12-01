@@ -211,3 +211,54 @@ fn a_slur_across_the_staves_keeps_its_written_side() {
     }
     assert!(top > sys.offsets[0] + 3.5, "the slur reaches {top}, over the F at {}", sys.offsets[0] + 3.5);
 }
+
+/// The highest point of a drawn path: its commands are a move or a line
+/// (one point) or a cubic (three).
+fn top_of(path: &[f64]) -> f64 {
+    let mut top = f64::INFINITY;
+    let mut i = 0;
+    while i < path.len() {
+        let n = match path[i] as i64 {
+            0 | 1 => 2,
+            3 => 6,
+            _ => 0,
+        };
+        if n == 0 {
+            break;
+        }
+        for k in (0..n).step_by(2) {
+            top = top.min(path[i + 2 + k]);
+        }
+        i += 1 + n;
+    }
+    top
+}
+
+/// Bars 11–12: an inner voice goes down from the upper staff to the bass
+/// under a `\slurUp` still in force from bar 10. Over its notes the slur
+/// climbed into the upper staff, through the melody, and fell across it;
+/// a side set by a switch yields to the other when that one runs through
+/// fewer notes of other voices, and the slur goes under, between the
+/// staves. A side written on the slur's own note (`^(`) is kept.
+#[test]
+fn a_slur_down_to_the_bass_leaves_a_switch_side_that_runs_through_the_melody() {
+    let src = |open: &str| {
+        format!(
+            r#"\new PianoStaff <<
+      \new Staff = "up" << \time 4/4
+        \new Voice {{ \voiceOne bes'8 d'' g' a' bes'4. a'8 | g'4. d'8 ~ d'4 r8 f'8 }}
+        \new Voice {{ \voiceThree \slurUp \stemDown s4. ees'8{open} d' g' bes c' | \change Staff = "down" \stemUp bes8 d' g ) a ~ a g g, a, }} >>
+      \new Staff = "down" {{ \clef bass \time 4/4 g,4. <c, fis,>8 <d, g,>4. ees,8 | d,4. d,8 ~ d,8 g,8 g,,8 a,,8 }} >>"#
+        )
+    };
+    let top = |open: &str| {
+        let eng = engrave(&src(open), 120.0, &Layout::default()).unwrap();
+        let sys = &eng.systems[0];
+        let slur = sys.cross.iter().filter(|c| c.len() > 8).map(|c| top_of(c)).fold(f64::INFINITY, f64::min);
+        (slur, sys.offsets[0] + 4.0)
+    };
+    let (slur, bottom_line) = top("(");
+    assert!(slur > bottom_line, "the slur reaches {slur}, into the upper staff (its bottom line at {bottom_line})");
+    let (slur, bottom_line) = top("^(");
+    assert!(slur < bottom_line, "a slur written over (^() went under: its top at {slur}");
+}
