@@ -1490,8 +1490,11 @@ fn draw_groups(pen: &mut Pen, eng: &Engraved, sys: &System, top: f64) {
     let mut edge = left - 0.3;
     let deepest = eng.groups.iter().map(|g| g.depth).max().unwrap_or(0);
     // A group's staves the system draws: an ossia over its first stands
-    // outside its bracket; a staff left out shrinks it.
-    let shown = |g: &crate::parse::Group| -> Vec<usize> { (g.first..=g.last).filter(|&s| !sys.lines[s].hidden && sys.lines[s].kind != StaffKind::Ossia).collect() };
+    // outside its bracket; a staff left out shrinks it. Chord names, figures
+    // and fret boards written inside the group have no lines: the brace and
+    // the bracket join its staves only, as LilyPond's do (score #1132).
+    let lined = |s: usize| !matches!(sys.lines[s].kind, StaffKind::ChordNames | StaffKind::Figures | StaffKind::FretBoards | StaffKind::Ossia);
+    let shown = |g: &crate::parse::Group| -> Vec<usize> { (g.first..=g.last).filter(|&s| !sys.lines[s].hidden && lined(s)).collect() };
     let hid_any = sys.lines.iter().any(|l| l.hidden);
     for g in &eng.groups {
         if g.kind == GroupKind::None {
@@ -1499,8 +1502,8 @@ fn draw_groups(pen: &mut Pen, eng: &Engraved, sys: &System, top: f64) {
         }
         let members = shown(g);
         let (Some(&first), Some(&last)) = (members.first(), members.last()) else { continue };
-        let last = if hid_any { last } else { g.last };
-        let first = if hid_any { first } else { (g.first..=g.last).find(|&s| sys.lines[s].kind != StaffKind::Ossia).unwrap_or(g.first) };
+        let last = if hid_any { last } else { (g.first..=g.last).rev().find(|&s| lined(s)).unwrap_or(g.last) };
+        let first = if hid_any { first } else { (g.first..=g.last).find(|&s| lined(s)).unwrap_or(g.first) };
         let y0 = top + offsets[first];
         let y1 = top + offsets[last] + crate::engrave::staff_height(sys.lines[last].kind) * sys.lines[last].scale.unwrap_or(1.0);
         // A brace or a bracket shorter than LilyPond's `collapse-height`
