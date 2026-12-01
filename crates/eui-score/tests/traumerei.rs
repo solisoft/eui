@@ -342,3 +342,33 @@ fn a_third_voice_shares_a_unison_with_the_second_when_no_first_sounds() {
     let three = beside.iter().find(|n| n.0 == 3).unwrap();
     assert!(three.2 > 0.0, "beside a first voice, a third stands to its right");
 }
+
+/// Two voices' ties that face each other keep apart: the upper voice's tie
+/// over a low F and the lower voice's under the C just above it arched a
+/// space each into a gap of a space and a third, and crossed (bar 1's bass,
+/// score #1115). A long tie alone still arches its full height.
+#[test]
+fn ties_of_two_voices_facing_each_other_keep_apart() {
+    // The middle of a curve: where its middle line is farthest out.
+    let apex = |p: &[(f64, f64); 4]| (p[0].1 + 3.0 * p[1].1 + 3.0 * p[2].1 + p[3].1) / 8.0;
+    let ties = |src: &str| {
+        let eng = engrave(src, 120.0, &Layout::default()).unwrap();
+        let line = &eng.systems[0].lines[1.min(eng.systems[0].lines.len() - 1)];
+        line.curve_places.iter().filter(|c| c.kind == eui_score::marks::CurveKind::Tie).map(|c| (c.up, c.points)).collect::<Vec<_>>()
+    };
+    let both = ties(
+        r#"\new PianoStaff << \new Staff { \time 4/4 f'1 | f'1 }
+          \new Staff << \clef bass \time 4/4
+            \new Voice { \voiceOne f,1 ~ | f,4 d'2 c'8 bes }
+            \new Voice { \voiceTwo f,4 <c a>2. ~ | <c a>4 f2. } >> >>"#,
+    );
+    let (_, over) = both.iter().find(|(up, _)| *up).expect("the F's tie, over it");
+    let under = both.iter().filter(|(up, _)| !*up).map(|(_, p)| p).max_by(|a, b| apex(a).total_cmp(&apex(b))).expect("the C's tie, under it");
+    // Middle lines apart by more than the two curves' thickness (0.2 each at the middle).
+    let gap = apex(over) - apex(under);
+    assert!(gap > 0.2 + 0.2, "the facing ties touch or cross: {gap} between their middle lines");
+    let alone = ties(r#"\new PianoStaff << \new Staff { \time 4/4 f'1 | f'1 } \new Staff { \clef bass \time 4/4 f,1 ~ | f,4 r2. } >>"#);
+    let (_, p) = alone.first().expect("the tie");
+    let rise = (p[0].1 + p[3].1) / 2.0 - apex(p);
+    assert!(rise.abs() > 0.7, "a long tie alone lost its height: {rise}");
+}

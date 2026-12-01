@@ -432,6 +432,12 @@ type At = (usize, usize);
 
 /// How long a `\laissezVibrer` or `\repeatTie` tie is.
 pub(crate) const SHORT_TIE: f64 = 1.8;
+/// A tie's height limit, LilyPond's `height-limit`, in spaces.
+const TIE_HEIGHT: f64 = 1.0;
+/// How far apart two ties that face each other keep, …
+const TIE_APART: f64 = 0.45;
+/// … and how low either goes for it.
+const TIE_LOW: f64 = 0.3;
 
 /// Every tie and slur of a staff, on the lines they cross.
 pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
@@ -449,6 +455,7 @@ pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
         line.curve_places = Vec::new();
     }
     let ev_at = |at: At| -> &Ev { &bars[at.0].items[at.1] };
+    let mut asked: Vec<(At, &Ev, usize, i64, bool)> = Vec::new();
     for (i, &at) in notes.iter().enumerate() {
         let ev = ev_at(at);
         if !ev.tie {
@@ -468,8 +475,37 @@ pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
             if let Some(d) = ev.look.dir("Tie") {
                 over = d > 0;
             }
-            tie(lines, ev, hd, nxt, other.pos, over);
+            asked.push((at, nxt, hi, other.pos, over));
         }
+    }
+    // Two voices' ties face each other — the upper voice's over a low note,
+    // the lower voice's under a higher one just above it — and a long tie
+    // arches a space high: they would cross in the gap between the notes
+    // (Träumerei's bass, an F held under a held C, score #1115). Each then
+    // keeps to its half of the gap.
+    let spans: Vec<(usize, f64, f64, f64, f64)> = asked
+        .iter()
+        .map(|&(at, nxt, hi, other, over)| {
+            let ev = ev_at(at);
+            let dir = if over { -1.0 } else { 1.0 };
+            let y = (y_of(ev.heads[hi].pos) + dir * 0.35, y_of(other) + dir * 0.35);
+            let y = if over { y.0.min(y.1) } else { y.0.max(y.1) };
+            (ev.sys, ev.x, nxt.x, y, dir)
+        })
+        .collect();
+    for (k, &(at, nxt, hi, other, over)) in asked.iter().enumerate() {
+        let (sys, xa, xb, y, dir) = spans[k];
+        let cap = spans
+            .iter()
+            .enumerate()
+            .filter(|&(j, s)| j != k && s.0 == sys && s.4 == -dir && s.1 < xb && xa < s.2)
+            .filter_map(|(_, s)| {
+                // The other arches towards this one: the gap between them.
+                let gap = if over { y - s.3 } else { s.3 - y };
+                (gap > 0.0 && gap < 2.0 * TIE_HEIGHT).then(|| ((gap - TIE_APART) / 2.0).max(TIE_LOW))
+            })
+            .fold(f64::INFINITY, f64::min);
+        tie(lines, ev_at(at), &ev_at(at).heads[hi], nxt, other, over, cap);
     }
     // `\laissezVibrer` and `\repeatTie`: a short tie from each head to
     // nothing, or into it from nothing, on the side a tie would take.
@@ -682,7 +718,7 @@ fn glissando(lines: &mut [Line], ev: &Ev, nxt: &Ev) {
     lines[nxt.sys].glissandi.push([start, mid, x1, y1]);
 }
 
-fn tie(lines: &mut [Line], ev: &Ev, hd: &crate::parse::Head, nxt: &Ev, other: i64, over: bool) {
+fn tie(lines: &mut [Line], ev: &Ev, hd: &crate::parse::Head, nxt: &Ev, other: i64, over: bool, cap: f64) {
     let pos = hd.pos;
     let from = Source { kind: CurveKind::Tie, item: ev.i, at: ev.at, head: Some(hd.d), piece: 0 };
     let dir = if over { -1.0 } else { 1.0 };
@@ -699,13 +735,13 @@ fn tie(lines: &mut [Line], ev: &Ev, hd: &crate::parse::Head, nxt: &Ev, other: i6
     }
     let xb = nxt.x - 0.15;
     if ev.sys == nxt.sys {
-        arc(&mut lines[ev.sys], &ev.look, from, xa, y, xb, y2, dir);
+        arc_under(&mut lines[ev.sys], &ev.look, from, xa, y, xb, y2, dir, cap);
     } else {
         let end = lines[ev.sys].bar_end - 0.5;
-        arc(&mut lines[ev.sys], &ev.look, from, xa, y, end, y, dir);
+        arc_under(&mut lines[ev.sys], &ev.look, from, xa, y, end, y, dir, cap);
         let later = &mut lines[nxt.sys];
         let start = later.prefix - 0.6;
-        arc(later, &ev.look, Source { piece: 1, ..from }, start, y2, xb, y2, dir);
+        arc_under(later, &ev.look, Source { piece: 1, ..from }, start, y2, xb, y2, dir, cap);
     }
 }
 
@@ -1214,7 +1250,13 @@ fn shaped(points: [(f64, f64); 4], look: &crate::look::Look, grob: &str, piece: 
 /// A tie: LilyPond's height for its width; `look` its note's settings.
 #[allow(clippy::too_many_arguments)]
 fn arc(line: &mut Line, look: &crate::look::Look, from: Source, xa: f64, ya: f64, xb: f64, yb: f64, dir: f64) {
-    let hgt = curve_height((xb - xa).max(0.1), 1.0, 0.333);
+    arc_under(line, look, from, xa, ya, xb, yb, dir, f64::INFINITY);
+}
+
+/// [`arc`], no higher than `cap`.
+#[allow(clippy::too_many_arguments)]
+fn arc_under(line: &mut Line, look: &crate::look::Look, from: Source, xa: f64, ya: f64, xb: f64, yb: f64, dir: f64, cap: f64) {
+    let hgt = curve_height((xb - xa).max(0.1), TIE_HEIGHT, 0.333).min(cap);
     if let Some(mut cmds) = arc_cmds(xa, ya, xb, yb, dir, hgt) {
         let inset = (xb - xa) * 0.25;
         let c = hgt * 4.0 / 3.0;
