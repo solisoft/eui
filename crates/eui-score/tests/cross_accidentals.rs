@@ -25,7 +25,7 @@ fn shown(e: &Engraved, staff: usize, bar: usize) -> Vec<(i64, Vec<Option<i64>>)>
     out
 }
 
-const Q: i64 = 20160;
+const Q: i64 = eui_score::WHOLE / 4;
 
 #[test]
 fn a_note_moved_down_takes_the_accidental_the_lower_staff_already_showed() {

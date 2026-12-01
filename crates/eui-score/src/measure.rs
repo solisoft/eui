@@ -152,6 +152,10 @@ pub struct Bar {
     /// (`\set Staff.timeSignatureFraction`, score #408): `time` is the one
     /// drawn.
     pub beats: Option<(i64, i64)>,
+    /// Its bar line is drawn on its staff alone: the staff under it has
+    /// none there, its bars lasting otherwise (`\enablePolymeter`, score
+    /// #1029), and a group's line does not join them.
+    pub lone: bool,
 }
 
 impl Bar {
@@ -204,13 +208,13 @@ pub fn clef_mid(clef: Clef) -> i64 {
     named + 7 * clef.octave - clef.line
 }
 
-/// Written values, longest first: `(base, dots, ticks)` — whole to 128th,
+/// Written values, longest first: `(base, dots, ticks)` — breve to 128th,
 /// with up to two dots.
 fn values() -> Vec<(i64, i64, i64)> {
     let mut out = Vec::new();
-    for base in [1, 2, 4, 8, 16, 32, 64, 128] {
+    for base in [crate::parse::BREVE, 1, 2, 4, 8, 16, 32, 64, 128] {
         for dots in 0..=2 {
-            let one = WHOLE / base;
+            let one = crate::parse::value_ticks(base);
             let ticks = one * (2 * (1 << dots) - 1) / (1 << dots);
             if one % (1 << dots) == 0 {
                 out.push((base, dots, ticks));
@@ -934,7 +938,7 @@ pub(crate) fn measures_keeping(events: &[Ev], keep: Option<&[(i64, i64)]>) -> Re
             ev.key_change = change.1.take();
             ev.time_change = time_mid.take().map(|t| (t.time, t.time_parts));
         }
-        for t in [ev.tuplet, ev.tuplet_outer].into_iter().flatten() {
+        for t in [ev.tuplet, ev.tuplet_outer, ev.tuplet_outmost].into_iter().flatten() {
             if tuplet_bar.get(&t.id).is_some_and(|b| *b != ev.bar) {
                 return refuse("a tuplet runs across a bar line", ev.at);
             }

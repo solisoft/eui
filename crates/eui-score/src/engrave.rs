@@ -732,23 +732,38 @@ fn space_ticks(ev: &Ev) -> i64 {
     if ev.trem_beams > 0 {
         return ev.ticks.max(1);
     }
-    let mut t = WHOLE / ev.base.max(1);
-    for tp in [ev.tuplet, ev.tuplet_outer].into_iter().flatten() {
+    let mut t = crate::parse::value_ticks(ev.base);
+    for tp in [ev.tuplet, ev.tuplet_outer, ev.tuplet_outmost].into_iter().flatten() {
         t = t * tp.d / tp.n;
     }
     t
 }
 
-pub(crate) fn head_name(base: i64) -> &'static str {
+/// A value's note head: a breve's, a whole's, a half's, or black.
+pub fn head_name(base: i64) -> &'static str {
     match base {
+        crate::parse::BREVE => "noteheadDoubleWhole",
         1 => "noteheadWhole",
         2 => "noteheadHalf",
         _ => "noteheadBlack",
     }
 }
 
-pub(crate) fn rest_name(base: i64) -> &'static str {
+/// A bar's rest, and how far down the staff it stands: the whole rest
+/// hung from the fourth line — a breve's standing on the middle one in a
+/// bar of two wholes or more (`\time 4/2`, score #1029), as LilyPond's.
+pub fn bar_rest(ev: &Ev) -> (&'static str, f64) {
+    if ev.ticks >= 2 * WHOLE {
+        ("restDoubleWhole", 2.0)
+    } else {
+        ("restWhole", 1.0)
+    }
+}
+
+/// A value's rest, the breve's to the 128th's.
+pub fn rest_name(base: i64) -> &'static str {
     match base {
+        crate::parse::BREVE => "restDoubleWhole",
         1 => "restWhole",
         2 => "restHalf",
         4 => "restQuarter",
@@ -957,7 +972,7 @@ fn columns(bars: &mut [Bar], shortest: i64, kind: StaffKind, tuning: &[i64]) {
             ev.right = right;
             // Room for the beams between two whole notes of `\repeat
             // tremolo`: 0.4 space either side of two spaces of beam.
-            if ev.trem_first && ev.base == 1 {
+            if ev.trem_first && ev.base <= 1 {
                 ev.right = ev.right.max(hw + 2.8);
             }
             if ev.lv {
@@ -1878,15 +1893,16 @@ fn system_width(bars: &[Bar], k: f64) -> f64 {
 /// The tempo mark over each bar of a score, when it has one: the tick of
 /// the note it stands over and how wide it is — the widest, when two staves
 /// say one.
-fn tempo_marks(staves: &[Vec<Bar>]) -> Vec<Option<(i64, f64)>> {
-    let count = staves.iter().map(Vec::len).max().unwrap_or(0);
-    (0..count)
-        .map(|b| {
+fn tempo_marks(staves: &[Vec<Bar>], blocks: &[Vec<Range<usize>>]) -> Vec<Option<(i64, f64)>> {
+    blocks
+        .iter()
+        .map(|spans| {
+            let offs = block_offsets(staves, spans);
             staves
                 .iter()
-                .filter_map(|bars| bars.get(b))
-                .flat_map(|bar| bar.items.iter())
-                .filter_map(|ev| ev.tempo.as_ref().map(|t| (ev.start, marks::mark_width(t))))
+                .zip(offs)
+                .flat_map(|(bars, list)| list.into_iter().flat_map(move |(k, off)| bars[k].items.iter().map(move |ev| (off, ev))))
+                .filter_map(|(off, ev)| ev.tempo.as_ref().map(|t| (off + ev.start, marks::mark_width(t))))
                 .fold(None, |best: Option<(i64, f64)>, m| if best.is_none_or(|b| m.1 > b.1) { Some(m) } else { best })
         })
         .collect()
@@ -2058,7 +2074,7 @@ fn place(bars: &mut [Bar], lines: &mut [Line], left: f64, indent: f64, rest: f64
             if whole {
                 let span = gs.iter().fold(0.0, |acc, g| acc + g);
                 let it = &mut bar.items[0];
-                it.x = x + span / 2.0 - glyph("restWhole").advance / 2.0;
+                it.x = x + span / 2.0 - glyph(bar_rest(it).0).advance / 2.0;
                 it.whole_bar = true;
                 it.span0 = x;
                 it.span1 = x + span;
@@ -2210,7 +2226,7 @@ pub(crate) fn mag(ev: &Ev) -> f64 {
 fn stem(ev: &mut Ev) {
     let hi = ev.heads.last().map_or(0, |h| h.pos);
     let lo = ev.heads.first().map_or(0, |h| h.pos);
-    if ev.base == 1 {
+    if ev.base <= 1 {
         ev.stem_end = y_of(hi);
         return;
     }
@@ -2294,7 +2310,7 @@ fn beam(bar: &mut Bar, gi: usize, placed: &[bool]) {
     // from one chord's middle to the other's (score #1026).
     if let [a, b] = notes[..] {
         let (ea, eb) = (&bar.items[a], &bar.items[b]);
-        if ea.trem_beams > 0 && ea.base == 1 && eb.base == 1 {
+        if ea.trem_beams > 0 && ea.base <= 1 && eb.base <= 1 {
             let middle = |ev: &Ev| (y_of(ev.heads.first().map_or(0, |h| h.pos)) + y_of(ev.heads.last().map_or(0, |h| h.pos))) / 2.0;
             let half = (thick + (n_beams - 1) as f64 * step) / 2.0;
             q_left = middle(ea) - dir * half;
@@ -2821,7 +2837,8 @@ fn engrave_one(parsed: &Parsed, mut width: f64, layout: &Layout, opts: &Opts) ->
     columns(&mut bars, sh, kind, &parsed.staves[0].props.string_tunings);
     let mut left = layout.left.unwrap_or(0.0);
     let indent = layout.indent.unwrap_or(0.0);
-    let tempos = tempo_marks(std::slice::from_ref(&bars));
+    let one: Vec<Vec<Range<usize>>> = (0..bars.len()).map(|k| std::iter::once(k..k + 1).collect()).collect();
+    let tempos = tempo_marks(std::slice::from_ref(&bars), &one);
     let mut lines = break_bars(&mut bars, width, indent, opts.short_indent, &tempos, opts);
     if layout.left.is_none() && lines.len() > 1 {
         let last_number = bars[bars.len() - 1].number;
@@ -2872,56 +2889,166 @@ fn first_title(bars: &mut [Bar], parsed: &Parsed) {
     }
 }
 
-fn master_bar(all: &[Vec<Bar>], k: usize, shortest: i64) -> Bar {
-    let first = &all[0][k];
+/// The bars of each staff one column of the system holds: bar `k` of every
+/// staff, where their bar lines line up. Under `\enablePolymeter` (score
+/// #1029) a staff's bars may last otherwise — 3/4 against 2/4 — and the bar
+/// lines part: a column then holds each staff's bars from one bar line all
+/// the staves share to the next, as LilyPond, which breaks a line only there.
+fn blocks_of(all: &[Vec<Bar>], polymeter: bool) -> Result<Vec<Vec<Range<usize>>>, ScoreError> {
+    let len = |b: &Bar| b.length * b.span.unwrap_or(1);
+    let count = all[0].len();
+    let aligned = all.iter().all(|bars| bars.len() == count && bars.iter().zip(&all[0]).all(|(a, b)| len(a) == len(b)));
+    if aligned {
+        return Ok((0..count).map(|k| vec![k..k + 1; all.len()]).collect());
+    }
+    if !polymeter {
+        for (si, bars) in all.iter().enumerate() {
+            if bars.len() != count {
+                return refuse(format!("staff {} has {} bars and the first has {count}: every staff has the same bars", si + 1, bars.len()), 0);
+            }
+            if let Some(k) = (0..count).find(|&k| len(&bars[k]) != len(&all[0][k])) {
+                return refuse(format!("bar {} is not as long in staff {} as in the first", k + 1, si + 1), 0);
+            }
+        }
+    }
+    // Where each staff's bars end, from the piece's start.
+    let ends: Vec<Vec<i64>> = all
+        .iter()
+        .map(|bars| {
+            let mut t = 0;
+            bars.iter()
+                .map(|b| {
+                    t += len(b);
+                    t
+                })
+                .collect()
+        })
+        .collect();
+    if let Some(si) = ends.iter().position(Vec::is_empty) {
+        return refuse(format!("staff {} has no bars and the first has {count}", si + 1), 0);
+    }
+    // A staff may end before another: the last column holds what each has
+    // left, the shorter one's last bar drawn to the column's end.
+    let shortest = ends.iter().filter_map(|e| e.last().copied()).min().unwrap_or(0);
+    let mut out = Vec::new();
+    let mut from = vec![0usize; all.len()];
+    let shared = ends[0].iter().copied().filter(|t| *t < shortest && ends.iter().all(|e| e.contains(t)));
+    for t in shared.chain(std::iter::once(i64::MAX)) {
+        let spans = ends
+            .iter()
+            .enumerate()
+            .map(|(s, e)| {
+                let to = e.iter().position(|x| *x == t).map_or(e.len(), |p| p + 1);
+                let r = from[s]..to;
+                from[s] = to;
+                r
+            })
+            .collect();
+        out.push(spans);
+    }
+    Ok(out)
+}
+
+/// Each staff's bars in a column, with where each starts in it.
+fn block_offsets(all: &[Vec<Bar>], spans: &[Range<usize>]) -> Vec<Vec<(usize, i64)>> {
+    all.iter()
+        .zip(spans)
+        .map(|(bars, r)| {
+            let mut t = 0;
+            r.clone()
+                .map(|k| {
+                    let at = t;
+                    t += bars[k].length * bars[k].span.unwrap_or(1);
+                    (k, at)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The room a bar line inside a column keeps before a staff's note after it
+/// (score #1029): as at the start of a bar — the note's own room, a space
+/// and a fifth, the changes the bar starts with and the line.
+fn inner_bar_room(bars: &[Bar], k: usize, left: f64) -> f64 {
+    left + 1.2 + change_width_of(&bars[k].opening()) + barline_width(bars[k - 1].drawn())
+}
+
+fn master_bar(all: &[Vec<Bar>], spans: &[Range<usize>], shortest: i64) -> Bar {
+    let first = &all[0][spans[0].start];
     let mut mb = first.clone();
     mb.items = Vec::new();
     mb.beams = Vec::new();
     // Spaced by its own columns, every staff's, not the first staff's voices'.
     mb.cols = Vec::new();
     mb.poly = false;
-    mb.staff_openings = all.iter().map(|bars| bars[k].opening()).collect();
+    mb.staff_openings = all.iter().zip(spans).map(|(bars, r)| bars[r.start].opening()).collect();
     // A bar line is the system's, as LilyPond's is: the first staff's that
     // is not a plain one — a chord name's line has none to say.
-    if let Some(kind) = all.iter().map(|bars| &bars[k].bar).find(|b| b.as_str() != "|") {
+    if let Some(kind) = all.iter().zip(spans).map(|(bars, r)| &bars[r.end - 1].bar).find(|b| b.as_str() != "|") {
         mb.bar = kind.clone();
     }
+    let offs = block_offsets(all, spans);
+    let mut length = first.length * first.span.unwrap_or(1);
+    if spans.iter().any(|r| r.len() > 1) {
+        // Bars that part: the column ends where the last of them does, the
+        // first staff's last bar saying where a line may end.
+        length = all.iter().zip(&offs).filter_map(|(bars, list)| list.last().map(|&(k, at)| at + bars[k].length * bars[k].span.unwrap_or(1))).max().unwrap_or(length);
+        let last = &all[0][spans[0].end - 1];
+        (mb.length, mb.span) = (length, None);
+        (mb.brk, mb.no_break, mb.no_page_break) = (last.brk.clone(), last.no_break, last.no_page_break);
+    }
     let mut starts: Vec<i64> = Vec::new();
-    for bars in all {
-        for ev in &bars[k].items {
-            if !starts.contains(&ev.start) {
-                starts.push(ev.start);
+    for (bars, list) in all.iter().zip(&offs) {
+        for &(k, off) in list {
+            for ev in &bars[k].items {
+                if !starts.contains(&(off + ev.start)) {
+                    starts.push(off + ev.start);
+                }
             }
         }
     }
     starts.sort_unstable();
-    let length = first.length * first.span.unwrap_or(1);
     for (ci, &at) in starts.iter().enumerate() {
         let upto = starts.get(ci + 1).copied().unwrap_or(length);
         let mut col = Ev { k: Kind::Col, start: at, ticks: upto - at, ..Ev::default() };
         let mut ideal: Option<f64> = None;
         for (s, bars) in all.iter().enumerate() {
-            let items = &bars[k].items;
-            for (j, ev) in items.iter().enumerate() {
-                if ev.start != at {
-                    continue;
+            // Its members by their place among the staff's items in the
+            // column, bar after bar.
+            let mut flat = 0;
+            for &(k, off) in &offs[s] {
+                let items = &bars[k].items;
+                let bar_end = off + bars[k].length * bars[k].span.unwrap_or(1);
+                let mut own_left: Option<f64> = None;
+                for (j, ev) in items.iter().enumerate() {
+                    if off + ev.start != at {
+                        continue;
+                    }
+                    col.members.push((s, flat + j));
+                    let own = ev.ticks * ev.mm.unwrap_or(1);
+                    let want = if own <= upto - at { ev.ideal } else { duration_space(upto - at, shortest) };
+                    ideal = Some(ideal.map_or(want, |v| v.min(want)));
+                    // A voice standing a head to the right ([`poly_cols`]) takes
+                    // its room from where it stands, as a staff's own columns
+                    // do: its flag ran into the rest after it (score #1071).
+                    let shift = ev.shift.unwrap_or(0.0);
+                    col.left = col.left.max(ev.left - shift);
+                    own_left = Some(own_left.unwrap_or(0.0).max(ev.left - shift));
+                    col.pre = col.pre.max(ev.pre);
+                    // What follows it in its own voice: the list holds every
+                    // voice's items, and the next one may be another's, at once.
+                    let after = items[j + 1..].iter().find(|n| n.voice == ev.voice && n.start > ev.start).map_or(bar_end, |n| off + n.start);
+                    if after == upto {
+                        col.right = col.right.max(ev.right + shift);
+                    }
                 }
-                col.members.push((s, j));
-                let own = ev.ticks * ev.mm.unwrap_or(1);
-                let want = if own <= upto - at { ev.ideal } else { duration_space(upto - at, shortest) };
-                ideal = Some(ideal.map_or(want, |v| v.min(want)));
-                // A voice standing a head to the right ([`poly_cols`]) takes
-                // its room from where it stands, as a staff's own columns
-                // do: its flag ran into the rest after it (score #1071).
-                let shift = ev.shift.unwrap_or(0.0);
-                col.left = col.left.max(ev.left - shift);
-                col.pre = col.pre.max(ev.pre);
-                // What follows it in its own voice: the list holds every
-                // voice's items, and the next one may be another's, at once.
-                let after = items[j + 1..].iter().find(|n| n.voice == ev.voice && n.start > ev.start).map_or(length, |n| n.start);
-                if after == upto {
-                    col.right = col.right.max(ev.right + shift);
+                // A bar line of this staff inside the column, before its note.
+                if let Some(left) = own_left.filter(|_| off > 0 && off == at) {
+                    let room = inner_bar_room(bars, k, left);
+                    col.left = col.left.max(room + 0.2);
+                    col.pre = col.pre.max(room);
                 }
+                flat += items.len();
             }
         }
         col.ideal = ideal.unwrap_or(0.0);
@@ -2941,41 +3068,70 @@ fn groups_width(groups: &[Group], count: usize) -> f64 {
     widest + if count > 1 { 0.3 } else { 0.0 }
 }
 
-fn spread(master: &[Bar], staves: &mut [Vec<Bar>], range: Range<usize>) {
+fn spread(master: &[Bar], staves: &mut [Vec<Bar>], range: Range<usize>, blocks: &[Vec<Range<usize>>]) {
     for b in range.clone() {
         let mb = &master[b];
         let content0 = if mb.items.is_empty() { mb.x0 } else { mb.items[0].x - 1.2 - mb.items[0].left };
-        for bars in staves.iter_mut() {
-            let sb = &mut bars[b];
-            sb.x0 = mb.x0;
-            sb.x1 = mb.x1;
-            // The piece's first bar shows its metre on every staff, as the
-            // room the shared bar keeps for it says.
-            sb.first = mb.first;
-            sb.bar_drawn = mb.bar_drawn.clone().or_else(|| (sb.bar != mb.bar).then(|| mb.bar.clone()));
-            sb.open_repeat = mb.open_repeat.clone();
-            sb.open_repeat_x = mb.open_repeat_x;
-        }
-        for col in &mb.items {
-            for &(s, j) in &col.members {
-                let shift = staves[s][b].items[j].shift.unwrap_or(0.0);
-                staves[s][b].items[j].x = col.x + shift;
+        for (bars, r) in staves.iter_mut().zip(&blocks[b]) {
+            for k in r.clone() {
+                let sb = &mut bars[k];
+                if k == r.start {
+                    sb.x0 = mb.x0;
+                    // The piece's first bar shows its metre on every staff, as the
+                    // room the shared bar keeps for it says.
+                    sb.first = mb.first;
+                    sb.open_repeat = mb.open_repeat.clone();
+                    sb.open_repeat_x = mb.open_repeat_x;
+                } else {
+                    sb.first = false;
+                }
+                if k + 1 == r.end {
+                    sb.x1 = mb.x1;
+                    sb.bar_drawn = mb.bar_drawn.clone().or_else(|| (sb.bar != mb.bar).then(|| mb.bar.clone()));
+                }
             }
         }
-        for bars in staves.iter_mut() {
-            let sb = &mut bars[b];
-            let length = sb.length;
-            if sb.items.len() == 1 && sb.items[0].k == Kind::Rest && !sb.items[0].spacer && (sb.items[0].full || (sb.items[0].ticks == length && sb.offset == 0)) {
-                let it = &mut sb.items[0];
-                it.x = (content0 + mb.x1) / 2.0 - glyph("restWhole").advance / 2.0;
-                it.whole_bar = true;
-                it.span0 = content0;
-                it.span1 = mb.x1;
+        for col in &mb.items {
+            for &(s, flat) in &col.members {
+                let (mut k, mut j) = (blocks[b][s].start, flat);
+                while j >= staves[s][k].items.len() {
+                    j -= staves[s][k].items.len();
+                    k += 1;
+                }
+                let shift = staves[s][k].items[j].shift.unwrap_or(0.0);
+                staves[s][k].items[j].x = col.x + shift;
+            }
+        }
+        // A staff's bar lines inside the column (score #1029): each where
+        // the room its next note keeps says, the note a bar's start from it.
+        for (bars, r) in staves.iter_mut().zip(&blocks[b]) {
+            for k in r.start + 1..r.end {
+                let firsts = bars[k].items.iter().filter(|ev| ev.start == 0);
+                let left = firsts.clone().map(|ev| ev.left - ev.shift.unwrap_or(0.0)).fold(0.0, f64::max);
+                let Some(x) = firsts.map(|ev| ev.x - ev.shift.unwrap_or(0.0)).reduce(f64::min) else { continue };
+                let x0 = x - inner_bar_room(bars, k, left) + barline_width(bars[k - 1].drawn());
+                bars[k].x0 = x0;
+                bars[k - 1].x1 = x0 - barline_width(bars[k - 1].drawn());
+            }
+        }
+        for (bars, r) in staves.iter_mut().zip(&blocks[b]) {
+            for k in r.clone() {
+                let start = if k == r.start { content0 } else { bars[k].x0 + change_width_of(&bars[k].opening()) };
+                let sb = &mut bars[k];
+                let length = sb.length;
+                if sb.items.len() == 1 && sb.items[0].k == Kind::Rest && !sb.items[0].spacer && (sb.items[0].full || (sb.items[0].ticks == length && sb.offset == 0)) {
+                    let x1 = sb.x1;
+                    let it = &mut sb.items[0];
+                    it.x = (start + x1) / 2.0 - glyph(bar_rest(it).0).advance / 2.0;
+                    it.whole_bar = true;
+                    it.span0 = start;
+                    it.span1 = x1;
+                }
             }
         }
     }
-    for bars in staves.iter_mut() {
-        stems_beams(&mut bars[range.clone()]);
+    for (bars, (a, z)) in staves.iter_mut().zip(blocks[range.start].iter().zip(&blocks[range.end - 1])) {
+        stems_beams(&mut bars[a.start..z.end]);
     }
 }
 
@@ -3030,35 +3186,27 @@ fn engrave_many(parsed: &Parsed, width: f64, layout: &Layout, opts: &Opts) -> Re
         }
     }
     first_title(&mut all[0], parsed);
-    let count = all[0].len();
-    for (si, bars) in all.iter().enumerate() {
-        if bars.len() != count {
-            if parsed.paper.polymeter {
-                return refuse(
-                    format!(
-                        "staff {} has {} bars and the first has {count}: staves whose bars differ in length are not drawn — \\scaleDurations and \\set Staff.timeSignatureFraction line them up",
-                        si + 1,
-                        bars.len()
-                    ),
-                    0,
-                );
-            }
-            return refuse(format!("staff {} has {} bars and the first has {count}: every staff has the same bars", si + 1, bars.len()), 0);
-        }
-        for (k, bar) in bars.iter().enumerate() {
-            if bar.length * bar.span.unwrap_or(1) != all[0][k].length * all[0][k].span.unwrap_or(1) {
-                if parsed.paper.polymeter {
-                    return refuse(
-                        format!(
-                            "bar {} is not as long in staff {} as in the first: staves whose bars differ in length are not drawn — \\scaleDurations and \\set Staff.timeSignatureFraction line them up",
-                            k + 1,
-                            si + 1
-                        ),
-                        0,
-                    );
+    // The bars each column of the system gathers, staff by staff.
+    let blocks = blocks_of(&all, parsed.paper.polymeter)?;
+    let free = blocks.iter().any(|b| b.iter().any(|r| r.len() != 1));
+    if free {
+        // A bar line inside a column that the staff under it does not have.
+        for spans in &blocks {
+            let offs = block_offsets(&all, spans);
+            for s in 0..all.len() {
+                for &(k, _) in &offs[s] {
+                    let end = offs[s].iter().find(|o| o.0 == k + 1).map(|o| o.1);
+                    if let Some(end) = end {
+                        all[s][k].lone = offs.get(s + 1).is_none_or(|under| !under.iter().any(|o| o.1 == end));
+                    }
                 }
-                return refuse(format!("bar {} is not as long in staff {} as in the first", k + 1, si + 1), 0);
             }
+        }
+    }
+    if free {
+        let crossing = all.iter().flatten().flat_map(|bar| bar.items.iter()).find(|ev| ev.k == Kind::Note && (ev.cross.is_some() || ev.span_stem));
+        if let Some(ev) = crossing {
+            return refuse("a note drawn on another staff is not drawn where the staves' bar lines do not line up (\\enablePolymeter)", ev.at);
         }
     }
     crate::look::renumber(&mut all);
@@ -3077,7 +3225,7 @@ fn engrave_many(parsed: &Parsed, width: f64, layout: &Layout, opts: &Opts) -> Re
     for (si, bars) in all.iter_mut().enumerate() {
         columns(bars, sh, staves_src[si].kind, &staves_src[si].props.string_tunings);
     }
-    let mut master: Vec<Bar> = (0..count).map(|k| master_bar(&all, k, sh)).collect();
+    let mut master: Vec<Bar> = blocks.iter().map(|spans| master_bar(&all, spans, sh)).collect();
     let deco = groups_width(&parsed.groups, staves_src.len());
     let e = em(0.0);
     let names: Vec<String> = staves_src.iter().map(|s| s.props.instrument_name.clone().unwrap_or_default()).chain(parsed.groups.iter().map(|g| g.name.clone())).collect();
@@ -3099,20 +3247,23 @@ fn engrave_many(parsed: &Parsed, width: f64, layout: &Layout, opts: &Opts) -> Re
     let left = layout.left.unwrap_or(0.0);
     let indent = layout.indent.unwrap_or(0.0).max(deco + name_w - left);
     let rest = deco.max(deco + short_w - left).max(opts.short_indent);
-    let mut lines = break_bars(&mut master, width, indent, rest, &tempo_marks(&all), opts);
+    let mut lines = break_bars(&mut master, width, indent, rest, &tempo_marks(&all, &blocks), opts);
     place(&mut master, &mut lines, left, indent, rest);
     let mut systems: Vec<System> = Vec::new();
     let n_lines = lines.len();
     let scales: Vec<Option<f64>> = staves_src.iter().map(|stf| crate::look::staff_scale(&stf.events)).collect();
     for si in 0..n_lines {
         let range = lines[si].bars.clone();
-        spread(&master, &mut all, range.clone());
+        spread(&master, &mut all, range.clone(), &blocks);
         let line = &lines[si];
+        // Each staff's own bars on the system: the same ones, unless its
+        // bar lines part from the others' (`\enablePolymeter`, score #1029).
+        let own: Vec<Range<usize>> = (0..all.len()).map(|s| blocks[range.start][s].start..blocks[range.end - 1][s].end).collect();
         let mut staff_lines: Vec<Line> = Vec::new();
         for (s, bars) in all.iter().enumerate() {
             let mut ss = Line {
                 kind: staves_src[s].kind,
-                bars: range.clone(),
+                bars: own[s].clone(),
                 // Which staff, an ossia not counted: the first staff writes the
                 // bar numbers, the endings and the marks; an ossia none of them.
                 staff_index: Some(if staves_src[s].kind == StaffKind::Ossia { usize::MAX } else { staves_src[..s].iter().filter(|x| x.kind != StaffKind::Ossia).count() }),
@@ -3129,15 +3280,15 @@ fn engrave_many(parsed: &Parsed, width: f64, layout: &Layout, opts: &Opts) -> Re
                 (ss.title, ss.title_x) = (line.title.clone(), line.title_x);
             }
             if si + 1 < n_lines && line.courtesy > 0.0 {
-                let next_first = lines[si + 1].bars.start;
+                let next_first = blocks[lines[si + 1].bars.start][s].start;
                 ss.courtesy_bar = Some(courtesy_of(&bars[next_first]));
             }
             staff_lines.push(ss);
         }
         let mut clef_w: f64 = 0.0;
         let mut key_w: f64 = 0.0;
-        for bars in &all {
-            let first = &bars[range.start];
+        for (s, bars) in all.iter().enumerate() {
+            let first = &bars[own[s].start];
             clef_w = clef_w.max(clef_advance(first.clef));
             key_w = key_w.max(if first.fifths == 0 { 0.0 } else { key_width(first.fifths) });
         }
@@ -3145,10 +3296,13 @@ fn engrave_many(parsed: &Parsed, width: f64, layout: &Layout, opts: &Opts) -> Re
             ss.clef_w = Some(clef_w);
             ss.key_w = Some(key_w);
         }
-        for (ss, gone) in staff_lines.iter_mut().zip(removed(staves_src, &all, &range, si == 0)) {
-            ss.hidden = gone;
+        // Staves whose bar lines part keep each its own: none is left out.
+        if !free {
+            for (ss, gone) in staff_lines.iter_mut().zip(removed(staves_src, &all, &range, si == 0)) {
+                ss.hidden = gone;
+            }
+            top_staff_moves(&mut all, &mut staff_lines, &range);
         }
-        top_staff_moves(&mut all, &mut staff_lines, &range);
         systems.push(System { lines: staff_lines, multi: true, left: line.left, right: line.right, first_line: si == 0 || master[range.start].fresh, ..System::default() });
     }
     for (s, bars) in all.iter_mut().enumerate() {

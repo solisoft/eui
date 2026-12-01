@@ -32,6 +32,7 @@ type Anchor = (&'static str, f32, f32);
 /// SMuFL name, codepoint, and the stem anchors the engraver needs.
 const GLYPHS: &[(&str, char, &[Anchor])] = &[
     ("noteheadWhole", '\u{E0A2}', &[]),
+    ("noteheadDoubleWhole", '\u{E0A0}', &[]),
     ("noteheadHalf", '\u{E0A3}', &[("stemUpSE", 1.18, 0.168), ("stemDownNW", 0.0, -0.168)]),
     ("noteheadBlack", '\u{E0A4}', &[("stemUpSE", 1.18, 0.168), ("stemDownNW", 0.0, -0.168)]),
     ("gClef", '\u{E050}', &[]),
@@ -66,6 +67,7 @@ const GLYPHS: &[(&str, char, &[Anchor])] = &[
     ("accidentalSharp", '\u{E262}', &[]),
     ("accidentalDoubleSharp", '\u{E263}', &[]),
     ("accidentalDoubleFlat", '\u{E264}', &[]),
+    ("restDoubleWhole", '\u{E4E2}', &[]),
     ("restWhole", '\u{E4E3}', &[]),
     ("restHalf", '\u{E4E4}', &[]),
     ("restQuarter", '\u{E4E5}', &[]),
@@ -175,6 +177,7 @@ const GLYPHS: &[(&str, char, &[Anchor])] = &[
 /// the face's own, and how far the outline moves down, in staff spaces.
 const NAMED: &[(&str, &str, f32)] = &[
     ("noteheadWhole", "noteheads.s0", 0.0),
+    ("noteheadDoubleWhole", "noteheads.sM1", 0.0),
     ("noteheadHalf", "noteheads.s1", 0.0),
     ("noteheadBlack", "noteheads.s2", 0.0),
     ("gClef", "clefs.G", 0.0),
@@ -209,6 +212,7 @@ const NAMED: &[(&str, &str, f32)] = &[
     ("accidentalSharp", "accidentals.sharp", 0.0),
     ("accidentalDoubleSharp", "accidentals.doublesharp", 0.0),
     ("accidentalDoubleFlat", "accidentals.flatflat", 0.0),
+    ("restDoubleWhole", "rests.M1", 0.0),
     ("restWhole", "rests.0", 0.0),
     ("restHalf", "rests.1", 0.0),
     ("restQuarter", "rests.2", 0.0),

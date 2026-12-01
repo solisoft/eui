@@ -1282,6 +1282,29 @@ pub struct Finger {
     pub circled: bool,
 }
 
+/// A breve's `base` (score #1029): a value is written as the note it is a
+/// part of the whole of — 1, 2, 4 … 128 — and the one longer than the whole
+/// as none, so that a longer value stays a smaller number.
+pub const BREVE: i64 = 0;
+
+/// A value as a message names it: `1/8`, `breve`.
+fn value_name(base: i64) -> String {
+    if base == BREVE {
+        "breve".to_owned()
+    } else {
+        format!("1/{base}")
+    }
+}
+
+/// The ticks of a value, a breve's two wholes.
+pub fn value_ticks(base: i64) -> i64 {
+    if base == BREVE {
+        2 * WHOLE
+    } else {
+        WHOLE / base.max(1)
+    }
+}
+
 /// The tuplet a note is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TupletRef {
@@ -1412,6 +1435,8 @@ pub struct Ev {
     pub tuplet: Option<TupletRef>,
     /// The tuplet around that one, when tuplets nest: a triplet in a quintuplet.
     pub tuplet_outer: Option<TupletRef>,
+    /// The tuplet around that one, when three nest (score #1029).
+    pub tuplet_outmost: Option<TupletRef>,
     /// A copy `\repeat percent` makes: played, and drawn as the percent
     /// sign of its bar. The copy's number.
     pub percent: Option<i64>,
@@ -2304,8 +2329,10 @@ struct St {
     alts: i64,
     tuplets: i64,
     tuplet: Option<TupletState>,
-    /// The tuplet the current one is inside, when they nest (two deep at most).
+    /// The tuplet the current one is inside, when they nest.
     tuplet_outer: Option<TupletState>,
+    /// The tuplet around that one, when three nest (three deep at most).
+    tuplet_outmost: Option<TupletState>,
     /// The pitches of the last chord, which `q` repeats.
     chord: Option<Vec<Pitch>>,
     /// The pitches of the last note or chord, which a duration written
@@ -4117,6 +4144,7 @@ fn auto_change(toks: &[Tok], i: usize, st: &mut Base, staves: &mut Vec<Staff>) -
                     count: ev.count,
                     tuplet: ev.tuplet,
                     tuplet_outer: ev.tuplet_outer,
+                    tuplet_outmost: ev.tuplet_outmost,
                     spacer: below || ev.spacer,
                     i: st.counter,
                     at: ev.at,
@@ -4337,6 +4365,7 @@ fn staff_named(toks: &[Tok], mut i: usize, base: &mut Base, staves: &mut Vec<Sta
         tuplets: 0,
         tuplet: None,
         tuplet_outer: None,
+        tuplet_outmost: None,
         chord: None,
         again: None,
         voice_cmd: None,
@@ -4944,7 +4973,7 @@ fn cue_during(toks: &[Tok], i: usize, st: &mut St, hd: &mut HashMap<String, Stri
                 (note.dynamic, note.hairpin, note.hairpin_end) = (None, None, false);
                 note.texts.clear();
                 note.voice = None;
-                if let Some(tup) = note.tuplet.as_mut() {
+                for tup in [&mut note.tuplet, &mut note.tuplet_outer, &mut note.tuplet_outmost].into_iter().flatten() {
                     let next = st.tuplets + 1 + tuplets.len() as i64;
                     tup.id = *tuplets.entry(tup.id).or_insert(next);
                 }
@@ -6390,12 +6419,17 @@ fn layout_command(toks: &[Tok], i: usize, st: &mut St) -> Result<Option<usize>, 
 /// A duration written as an argument — `4`, `8.`, `2*3`, `4*3/2` — in
 /// ticks, and the token after it.
 fn duration_arg(toks: &[Tok], mut i: usize) -> Option<(i64, usize)> {
-    let base: i64 = toks.get(i).filter(|t| t.t == T::Num && !t.v.contains('/'))?.v.parse().ok()?;
-    if ![1, 2, 4, 8, 16, 32, 64, 128].contains(&base) {
+    let base: i64 = if is_cmd(toks, i, "breve") {
+        beyond();
+        BREVE
+    } else {
+        toks.get(i).filter(|t| t.t == T::Num && !t.v.contains('/'))?.v.parse().ok()?
+    };
+    if ![BREVE, 1, 2, 4, 8, 16, 32, 64, 128].contains(&base) {
         return None;
     }
     i += 1;
-    let mut ticks = WHOLE / base;
+    let mut ticks = value_ticks(base);
     let mut add = ticks;
     while is(toks, i, T::Sym('.')) {
         add /= 2;
@@ -6579,7 +6613,8 @@ fn unfold(toks: &[Tok], i: usize, st: &mut St, hd: &mut HashMap<String, String>,
         }
         for ev in body.iter().chain(ending.into_iter().flatten()) {
             let mut e = ev.clone();
-            if let Some(t) = &mut e.tuplet {
+            // Each copy's tuplets its own, nested ones too.
+            for t in [&mut e.tuplet, &mut e.tuplet_outer, &mut e.tuplet_outmost].into_iter().flatten() {
                 let id = *tuplet_map.entry(t.id).or_insert_with(|| {
                     fresh += 1;
                     fresh
@@ -6698,8 +6733,8 @@ fn tuplet(toks: &[Tok], i: usize, st: &mut St, word: &str, hd: &mut HashMap<Stri
     if !((2..=12).contains(&n) && (1..=12).contains(&d) && n != d) {
         return refuse(format!("a tuplet of {n} in the time of {d} is not one this draws"), tk.at);
     }
-    if st.tuplet_outer.is_some() {
-        return refuse("a tuplet three deep is not drawn: two tuplets nest, no more", tk.at);
+    if st.tuplet_outmost.is_some() {
+        return refuse("a tuplet four deep is not drawn: three tuplets nest, no more", tk.at);
     }
     let mut j = i + 2;
     let mut span = 0;
@@ -6718,6 +6753,7 @@ fn tuplet(toks: &[Tok], i: usize, st: &mut St, word: &str, hd: &mut HashMap<Stri
         beyond();
     }
     st.tuplets += 1;
+    st.tuplet_outmost = st.tuplet_outer.take();
     st.tuplet_outer = st.tuplet.take();
     st.tuplet = Some(TupletState { id: st.tuplets, n, d, span, used: 0 });
     let k = music(toks, j + 1, st, hd)?;
@@ -6725,6 +6761,7 @@ fn tuplet(toks: &[Tok], i: usize, st: &mut St, word: &str, hd: &mut HashMap<Stri
         return refuse("a tuplet that is never closed", tk.at);
     }
     st.tuplet = st.tuplet_outer.take();
+    st.tuplet_outer = st.tuplet_outmost.take();
     Ok(k + 1)
 }
 
@@ -6945,10 +6982,18 @@ fn note(toks: &[Tok], mut i: usize, st: &mut St) -> Result<usize, ScoreError> {
             i = reminder(toks, i, p.d, &mut forced, &mut cautionary);
         }
     }
-    if is(toks, i, T::Num) {
-        let base: i64 = toks[i].v.parse().unwrap_or(0);
-        if ![1, 2, 4, 8, 16, 32, 64, 128].contains(&base) {
-            return refuse(format!("the duration {} is not one this draws (1, 2, 4, 8, 16, 32, 64, 128)", toks[i].v), toks[i].at);
+    if is_cmd(toks, i, "longa") || is_cmd(toks, i, "maxima") {
+        return refuse(format!("a \\{} is not drawn: the longest value is a \\breve", toks[i].v), toks[i].at);
+    }
+    if is(toks, i, T::Num) || is_cmd(toks, i, "breve") {
+        let base: i64 = if toks[i].t == T::Cmd {
+            beyond();
+            BREVE
+        } else {
+            toks[i].v.parse().unwrap_or(-1)
+        };
+        if ![BREVE, 1, 2, 4, 8, 16, 32, 64, 128].contains(&base) {
+            return refuse(format!("the duration {} is not one this draws (\\breve, 1, 2, 4, 8, 16, 32, 64, 128)", toks[i].v), toks[i].at);
         }
         st.base = base;
         st.dots = 0;
@@ -7012,17 +7057,17 @@ fn note(toks: &[Tok], mut i: usize, st: &mut St) -> Result<usize, ScoreError> {
             return refuse("a count of bars is at least one", toks[i].at);
         }
         // `R1*1000000`: the bars it spans counted before anything is made of them.
-        let span = crate::written::span_weight(1, (WHOLE / st.base.max(1)).saturating_mul(count), st.bar);
+        let span = crate::written::span_weight(1, value_ticks(st.base).saturating_mul(count), st.bar);
         crate::written::Written { events: span, text: 0 }.within(toks[i].at)?;
         i += 2;
     }
     let base = st.base;
     let dots = st.dots;
-    let mut ticks = WHOLE / base;
+    let mut ticks = value_ticks(base);
     let mut add = ticks;
     for _ in 0..dots {
         if add % 2 == 1 {
-            return refuse(format!("too many dots for a 1/{base}"), tk.at);
+            return refuse(format!("too many dots for a {}", value_name(base)), tk.at);
         }
         add /= 2;
         ticks += add;
@@ -7032,7 +7077,7 @@ fn note(toks: &[Tok], mut i: usize, st: &mut St) -> Result<usize, ScoreError> {
     let scaled_whole = factor != (1, 1) && matches!(rest.as_deref(), Some("R" | "s"));
     if scaled_whole {
         if (ticks * factor.0) % factor.1 != 0 {
-            return refuse(format!("a 1/{base} cannot be multiplied by {}/{}", factor.0, factor.1), tk.at);
+            return refuse(format!("a {} cannot be multiplied by {}/{}", value_name(base), factor.0, factor.1), tk.at);
         }
         ticks = ticks * factor.0 / factor.1;
     }
@@ -7079,7 +7124,7 @@ fn note(toks: &[Tok], mut i: usize, st: &mut St) -> Result<usize, ScoreError> {
             tup.used = 0;
         }
         if (ticks * tup.d) % tup.n != 0 {
-            return refuse(format!("a 1/{base} cannot be cut {} ways", tup.n), tk.at);
+            return refuse(format!("a {} cannot be cut {} ways", value_name(base), tup.n), tk.at);
         }
         ev.ticks = ticks * tup.d / tup.n;
         ev.tuplet = Some(TupletRef { id: tup.id, n: tup.n, d: tup.d });
@@ -7088,12 +7133,22 @@ fn note(toks: &[Tok], mut i: usize, st: &mut St) -> Result<usize, ScoreError> {
         // Inside another: that one's ratio too, its time counted.
         if let Some(mut outer) = st.tuplet_outer {
             if (ev.ticks * outer.d) % outer.n != 0 {
-                return refuse(format!("a 1/{base} in these tuplets cannot be cut {} ways", outer.n), tk.at);
+                return refuse(format!("a {} in these tuplets cannot be cut {} ways", value_name(base), outer.n), tk.at);
             }
             ev.ticks = ev.ticks * outer.d / outer.n;
             ev.tuplet_outer = Some(TupletRef { id: outer.id, n: outer.n, d: outer.d });
             outer.used += ev.ticks;
             st.tuplet_outer = Some(outer);
+        }
+        // And a third around those two.
+        if let Some(mut outmost) = st.tuplet_outmost {
+            if (ev.ticks * outmost.d) % outmost.n != 0 {
+                return refuse(format!("a {} in these tuplets cannot be cut {} ways", value_name(base), outmost.n), tk.at);
+            }
+            ev.ticks = ev.ticks * outmost.d / outmost.n;
+            ev.tuplet_outmost = Some(TupletRef { id: outmost.id, n: outmost.n, d: outmost.d });
+            outmost.used += ev.ticks;
+            st.tuplet_outmost = Some(outmost);
         }
     }
     let own = if scaled_whole { (1, 1) } else { factor };
@@ -7103,7 +7158,7 @@ fn note(toks: &[Tok], mut i: usize, st: &mut St) -> Result<usize, ScoreError> {
         let g = gcd(st.scale.0 * own.0, st.scale.1 * own.1).max(1);
         let (n, d) = (st.scale.0 * own.0 / g, st.scale.1 * own.1 / g);
         if (ev.ticks * n) % d != 0 {
-            return refuse(format!("a 1/{base} cannot be scaled by {n}/{d}"), tk.at);
+            return refuse(format!("a {} cannot be scaled by {n}/{d}", value_name(base)), tk.at);
         }
         ev.ticks = ev.ticks * n / d;
         ev.scale = Some((n, d));

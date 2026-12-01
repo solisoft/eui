@@ -83,9 +83,10 @@ pub fn midi(src: &str, opts: &MidiOptions) -> Result<Vec<u8>, ScoreError> {
 }
 
 /// The file's ticks are the engraver's divided by this: a quarter of 6720,
-/// as before WHOLE took a second factor of three for nested triplets — the
-/// files stay what they were, and only a triplet in a triplet rounds.
-const MIDI_SCALE: i64 = 3;
+/// as before WHOLE took a second and a third factor of three for nested
+/// triplets — the files stay what they were, and only a triplet in a
+/// triplet rounds.
+const MIDI_SCALE: i64 = 9;
 
 struct Sounding {
     until: i64,

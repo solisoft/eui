@@ -387,6 +387,7 @@ pub(crate) fn unnest(events: Vec<Ev>) -> Vec<(u8, Vec<Ev>)> {
                     count: ev.count,
                     tuplet: ev.tuplet,
                     tuplet_outer: ev.tuplet_outer,
+                    tuplet_outmost: ev.tuplet_outmost,
                     at: ev.at,
                     i: ev.i,
                     ..Ev::default()

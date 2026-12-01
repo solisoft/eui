@@ -244,11 +244,12 @@ fn staves_show_different_metres_over_bars_of_one_length() {
         assert!(parse(src).unwrap().paper.polymeter);
         assert_eq!(eng(src).staves[1][0].time, (6, 8));
     }
-    // Under \enablePolymeter a staff keeps its own \time: bars of other
-    // lengths are refused, with what lines them up.
+    // Under \enablePolymeter a staff keeps its own \time, and bars of
+    // other lengths are drawn, their bar lines parting (score #1029,
+    // tests/notation.rs).
     let unequal = r"\layout { \enablePolymeter } << \new Staff { \time 3/4 c'2. c'2. } \new Staff { \time 2/4 c'2 c'2 c'2 } >>";
-    let why = refusal(unequal);
-    assert!(why.contains("\\scaleDurations"), "{why}");
+    let e = eng(unequal);
+    assert_eq!((quarters(&e.staves[0]), quarters(&e.staves[1])), (vec![3.0, 3.0], vec![2.0, 2.0, 2.0]));
     // …where without it the first staff's 3/4 is the score's: the second
     // staff's halves run across its bar line, tied.
     let e = eng(r"<< \new Staff { \time 3/4 c'2. c'2. } \new Staff { c'2 c'2 c'2 } >>");

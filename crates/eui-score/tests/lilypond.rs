@@ -449,7 +449,8 @@ fn a_tuplet_inside_a_tuplet_takes_both_ratios_and_has_both_brackets() {
     assert_eq!(tuplets.len(), 2, "a bracket each");
     let labels: Vec<&str> = tuplets.iter().map(|t| t.label.as_str()).collect();
     assert!(labels.contains(&"5") && labels.contains(&"3"));
-    assert!(parse(r"{ \tuplet 3/2 { \tuplet 3/2 { \tuplet 3/2 { c'32 c' c' } } } }").is_err(), "three deep");
+    assert!(parse(r"{ \tuplet 3/2 { \tuplet 3/2 { \tuplet 3/2 { c'32 c' c' } } } }").is_ok(), "three deep (score #1029)");
+    assert!(parse(r"{ \tuplet 3/2 { \tuplet 3/2 { \tuplet 3/2 { \tuplet 3/2 { c'64 c' c' } } } } }").is_err(), "four deep");
 }
 
 #[test]
