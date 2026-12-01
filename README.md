@@ -299,3 +299,10 @@ catalogue is edited. It is nine files — `eui_builders.sl` and its `_forms`,
 crossing, and they load into one namespace in no particular order. `scripts/sync-catalogue.sh`
 puts them in the language repository, and `--check` says whether they have
 drifted.
+
+## Licence
+
+The eui framework is under the MIT licence. The score engraver
+(`crates/eui-score`, `eui-score-web`, `eui-score-server`) is under the GNU AGPL
+3.0 or later, or a commercial licence; versions up to commit `b9959f5`
+remain MIT. See `LICENSING.md`, and `CONTRIBUTING.md` before contributing.

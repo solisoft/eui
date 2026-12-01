@@ -1,7 +1,9 @@
 # Third-party material
 
-eui is © 2026 Olivier Bonnaure, under the MIT licence (`LICENSE`), except
-the material below, each under its own licence, whose notices travel with it.
+eui is © 2026 Olivier Bonnaure: the score engraver (`crates/eui-score`,
+`eui-score-web`, `eui-score-server`) under the AGPL 3.0 or later or a commercial
+licence, everything else under the MIT licence (`LICENSE`); see `LICENSING.md`.
+Except the material below, each under its own licence, whose notices travel with it.
 
 | Material | Where | Licence | Notice |
 |---|---|---|---|

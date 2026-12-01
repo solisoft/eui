@@ -3,7 +3,7 @@ name = "eui-score"
 description = "EUI score: LilyPond input engraved into canvas fills, played as MIDI, printed as PDF — the engraver behind the catalogue's score()."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "AGPL-3.0-or-later"
 repository.workspace = true
 rust-version.workspace = true
 
