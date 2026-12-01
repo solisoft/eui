@@ -29,7 +29,7 @@ env:
 
 jobs:
   fuzz:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +46,17 @@ jobs:
             target: verify
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       # `cargo fuzz` builds with `-Z sanitizer=address`, which is nightly's.
       - name: Install Rust

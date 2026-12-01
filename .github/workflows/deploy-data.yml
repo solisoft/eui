@@ -69,11 +69,22 @@ env:
 jobs:
   verify:
     name: it boots
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     outputs:
       soli_version: ${{ steps.soli.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       # The latest release, by the redirect github.com answers for
       # /releases/latest (drafts and prereleases are never "latest"), which
@@ -151,7 +162,7 @@ jobs:
   deploy:
     name: deploy eui-data.solisoft.net
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     environment:
       name: production
       url: https://${{ vars.DATA_DOMAIN || 'eui-data.solisoft.net' }}
@@ -191,6 +202,17 @@ jobs:
         curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:$p/up"
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       - name: Check the configuration
         run: |
@@ -472,3 +494,8 @@ jobs:
           [ "$code" = "200" ] || { echo "The EUI manifest is not being served; no client can open this application." >&2; exit 1; }
           sum="$(ssh "$USER@$HOST" "$fetch 'https://$DOMAIN/.well-known/eui' | sha256sum | cut -c1-16")"
           echo "manifest sha256 (first 16): $sum"
+
+      # Our runner may outlive the job: the deploy key does not stay on it.
+      - name: Remove the deploy key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts

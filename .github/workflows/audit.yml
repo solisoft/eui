@@ -36,12 +36,23 @@ env:
 
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     permissions:
       contents: read
       issues: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
       - name: Install Rust
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
 

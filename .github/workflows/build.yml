@@ -18,9 +18,20 @@ jobs:
   # ahead of the macOS runners, which queue for ten on a busy day.
   fmt:
     name: Formatting
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -50,9 +61,20 @@ jobs:
   # `no_subprocess` turns on a body of code a desktop never sees.
   shapes:
     name: The shapes no desktop build compiles
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       - name: Install Linux build dependencies
         run: |
@@ -87,6 +109,8 @@ jobs:
   # reason.
   deny:
     name: Advisories and licences
+    # GitHub's runner: cargo-deny-action is a Docker action, and our runner
+    # has no Docker socket (deploy/RUNNERS.md in score).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,9 +120,20 @@ jobs:
 
   web:
     name: Build the browser client
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -144,7 +179,7 @@ jobs:
 
   build-matrix:
     name: Build EUI Client
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && ((github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS)) || matrix.os }}
     # One platform failing should not hide what the others would have said:
     # a Windows link error and a macOS lint are different bugs, and waiting
     # a round trip to see the second one costs a queued macOS runner.
@@ -170,6 +205,17 @@ jobs:
             exe: eui.exe
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       # What the client links against on Linux and nowhere else: ALSA for
       # the audio device, xkbcommon and Wayland for winit. Vulkan is loaded
@@ -361,6 +407,7 @@ jobs:
   # own build from reporting — which is the thing people actually read.
   build-android:
     name: Build Android APK
+    # GitHub's runner: it brings the Android SDK and NDK this job builds with.
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -480,12 +527,23 @@ jobs:
   publish-rolling:
     name: Publish the rolling build
     needs: [build-matrix, build-android, build-ios]
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       - name: Download all artifacts
         uses: actions/download-artifact@v4
@@ -531,7 +589,7 @@ jobs:
     # `test` too: a tag is a promise the rolling build does not make, so a
     # release is published only from a commit whose suite passed.
     needs: [build-matrix, build-android, build-ios, test]
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS) }}
     if: startsWith(github.ref, 'refs/tags/v')
     # The default token reads; publishing a release writes. Without this the
     # job built nothing wrong and still answered 403 "Resource not
@@ -541,6 +599,17 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       # The notes are the tag's section of CHANGELOG.md, and a tag without
       # one is refused rather than published bare: a release nobody wrote
@@ -582,13 +651,24 @@ jobs:
 
   test:
     name: Run Tests
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && ((github.event.pull_request.head.repo.fork || !vars.RUNNER_LABELS) && 'ubuntu-latest' || fromJSON(vars.RUNNER_LABELS)) || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-14, windows-latest]
     steps:
       - uses: actions/checkout@v4
+
+      # GitHub's image has these; our runner's container (#1113) may not.
+      - name: Base tools
+        if: runner.os == 'Linux'
+        run: |
+          need=(build-essential pkg-config libssl-dev curl git rsync openssh-client xz-utils ca-certificates)
+          missing=()
+          for p in "${need[@]}"; do
+            dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "ok installed" || missing+=("$p")
+          done
+          [ ${#missing[@]} -eq 0 ] || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${missing[@]}"; }
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
