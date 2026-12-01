@@ -490,6 +490,12 @@ release. A wire change lands here first, is released, and then the pin moves.
   also takes the other side when its own would make it arch far higher to
   go round its notes: written with no side, the slur of bars 15–16 arched
   over the whole system before falling to the bass.
+- A score keeps two voices' slurs from crossing (score #1071): a slur
+  whose side no one set (no `^(`, `_(` or `\slurUp`) that crosses a longer
+  slur of another voice takes the other side when that crosses fewer —
+  Träumerei's inner voice, slurred over its notes as a third voice is,
+  cut through the melody's long slur; it now goes under its notes. The
+  longer slur keeps its side, and a side that is set is kept.
 - A score's slur goes over the grace notes it spans and over the number of
   a tuplet under it, as LilyPond's goes round every note column and keeps a
   `TupletNumber` inside it (score #1060): a phrase's slur was drawn through

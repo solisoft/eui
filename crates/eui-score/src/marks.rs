@@ -502,11 +502,84 @@ pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
             }
         }
     }
-    // Each voice's slurs close on its own notes.
-    let mut open: [Vec<At>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    let mut slurs: Vec<(At, At)> = Vec::new();
+    // Each voice's slurs, then its phrasing slurs. A slur whose side no one
+    // set — no `^(`, no `\slurUp` — that crosses a slur of another voice
+    // takes the other side where that crosses fewer, as an engraver keeps
+    // two voices' slurs apart: Träumerei's inner voice, slurred over its
+    // notes as a third voice is, cut through the melody's long slur
+    // (score #1071).
+    // One slur at a time, the shortest first — an inner voice's short slur
+    // gives way before a melody's long one.
+    let base = lines.to_vec();
+    let mut flips: Vec<((At, At), bool)> = Vec::new();
+    let mut now = draw_slurs(&mut base.clone(), bars, &notes, &flips);
+    let total = |placed: &[Placed]| (0..placed.len()).map(|i| crossings(placed, i)).sum::<usize>();
+    let span = |p: &Placed| {
+        let (f, l) = (&bars[p.ends.0 .0].items[p.ends.0 .1], &bars[p.ends.1 .0].items[p.ends.1 .1]);
+        l.n.unwrap_or(0).saturating_sub(f.n.unwrap_or(0))
+    };
+    let mut free: Vec<usize> = (0..now.len()).filter(|&i| now[i].free && now[i].kind == CurveKind::Slur && crossings(&now, i) > 0).collect();
+    free.sort_by_key(|&i| span(&now[i]));
+    let free: Vec<((At, At), bool)> = free.iter().map(|&i| (now[i].ends, now[i].over)).collect();
+    for (ends, over) in free {
+        let Some(i) = now.iter().position(|p| p.ends == ends && p.kind == CurveKind::Slur) else { continue };
+        // The shorter slur gives way: never a slur to one it spans.
+        let mine = span(&now[i]);
+        if crossings(&now, i) == 0 || crossed(&now, i).iter().any(|&j| span(&now[j]) < mine) {
+            continue;
+        }
+        let mut tried = flips.clone();
+        tried.push((ends, !over));
+        let next = draw_slurs(&mut base.clone(), bars, &notes, &tried);
+        if total(&next) < total(&now) {
+            flips = tried;
+            now = next;
+        }
+    }
+    draw_slurs(lines, bars, &notes, &flips);
+    for line in lines.iter_mut() {
+        line.glissandi = Vec::new();
+    }
+    for (i, &at) in notes.iter().enumerate() {
+        let ev = ev_at(at);
+        if !ev.gliss {
+            continue;
+        }
+        let Some(nxt) = notes.iter().skip(i + 1).map(|&a| ev_at(a)).find(|n| voice_of(n) == voice_of(ev)) else { continue };
+        glissando(lines, ev, nxt);
+    }
+}
+
+/// A slur or phrasing slur as [`draw_slurs`] placed it.
+struct Placed {
+    ends: (At, At),
+    kind: CurveKind,
+    /// Its side came from neither its note nor a setting.
+    free: bool,
+    over: bool,
+    pieces: Vec<Drawn>,
+}
+
+/// Each voice's slurs, closed on its own notes, then its phrasing slurs,
+/// drawn outside any slur they share notes with; `flips` gives the slurs
+/// whose side is set here, over or not.
+fn draw_slurs(lines: &mut [Line], bars: &[Bar], notes: &[At], flips: &[((At, At), bool)]) -> Vec<Placed> {
+    let ev_at = |at: At| -> &Ev { &bars[at.0].items[at.1] };
+    let mut placed: Vec<Placed> = Vec::new();
     let mut drawn: Vec<Drawn> = Vec::new();
-    for &at in &notes {
+    let mut slurs: Vec<(At, At)> = Vec::new();
+    let mut put = |lines: &mut [Line], drawn: &mut Vec<Drawn>, ends: (At, At), kind: CurveKind, out: (f64, f64), set: Option<i64>| {
+        let side = flips.iter().find(|f| f.0 == ends && kind == CurveKind::Slur).map(|f| if f.1 { 1 } else { -1 }).or(set);
+        let from = drawn.len();
+        let sys = ev_at(ends.0).sys;
+        let places = lines.get(sys).map_or(0, |l| l.curve_places.len());
+        slur(lines, bars, notes, ends, kind, out, side, drawn);
+        let over = lines.get(sys).and_then(|l| l.curve_places.get(places)).is_some_and(|c| c.up);
+        let pieces = drawn[from..].to_vec();
+        placed.push(Placed { ends, kind, free: set.is_none(), over, pieces });
+    };
+    let mut open: [Vec<At>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    for &at in notes {
         let ev = ev_at(at);
         let mine = &mut open[usize::from(voice_of(ev) - 1)];
         if ev.slur_on {
@@ -514,8 +587,8 @@ pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
         }
         if ev.slur_off {
             if let Some(first) = mine.pop() {
-                let side = forced(ev_at(first).slur_dir, ev_at(first).look.dir("Slur"));
-                slur(lines, bars, &notes, (first, at), CurveKind::Slur, (0.0, 0.0), side, &mut drawn);
+                let set = forced(ev_at(first).slur_dir, ev_at(first).look.dir("Slur"));
+                put(lines, &mut drawn, (first, at), CurveKind::Slur, (0.0, 0.0), set);
                 slurs.push((first, at));
             }
         }
@@ -523,7 +596,7 @@ pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
     // Phrasing slurs, `\( \)`: drawn as slurs are, and outside any slur
     // they share notes with.
     let mut open: [Vec<At>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    for &at in &notes {
+    for &at in notes {
         let ev = ev_at(at);
         let mine = &mut open[usize::from(voice_of(ev) - 1)];
         if ev.phrase_on {
@@ -536,22 +609,59 @@ pub(crate) fn curves(bars: &mut [Bar], lines: &mut [Line]) {
                 // and ends farther out.
                 let shared = |n: usize| slurs.iter().any(|&(f, l)| voice_of(ev_at(f)) == voice_of(ev) && (ev_at(f).n == Some(n) || ev_at(l).n == Some(n)));
                 let out = |n: usize| if shared(n) { PHRASE_OUT } else { 0.0 };
-                let side = forced(ev_at(first).phrase_dir, ev_at(first).look.dir("PhrasingSlur"));
-                slur(lines, bars, &notes, (first, at), CurveKind::Phrase, (out(a), out(b)), side, &mut drawn);
+                let set = forced(ev_at(first).phrase_dir, ev_at(first).look.dir("PhrasingSlur"));
+                put(lines, &mut drawn, (first, at), CurveKind::Phrase, (out(a), out(b)), set);
             }
         }
     }
-    for line in lines.iter_mut() {
-        line.glissandi = Vec::new();
-    }
-    for (i, &at) in notes.iter().enumerate() {
-        let ev = ev_at(at);
-        if !ev.gliss {
+    placed
+}
+
+/// The slurs of other voices the slur `i` crosses on its lines.
+fn crossed(placed: &[Placed], i: usize) -> Vec<usize> {
+    let me = &placed[i];
+    placed
+        .iter()
+        .enumerate()
+        .filter(|&(j, p)| j != i && p.pieces.first().map(|d| d.voice) != me.pieces.first().map(|d| d.voice))
+        .filter(|(_, p)| me.pieces.iter().any(|a| p.pieces.iter().any(|b| a.sys == b.sys && cross(&a.points, &b.points))))
+        .map(|(j, _)| j)
+        .collect()
+}
+
+/// How many slurs of other voices the slur `i` crosses on its lines.
+fn crossings(placed: &[Placed], i: usize) -> usize {
+    crossed(placed, i).len()
+}
+
+/// Whether two curves cross: where both stand, one goes from above the
+/// other to below it.
+fn cross(a: &[(f64, f64); 4], b: &[(f64, f64); 4]) -> bool {
+    let line = |p: &[(f64, f64); 4]| -> Vec<(f64, f64)> { (0..=40).map(|k| bezier(p, f64::from(k) / 40.0)).collect() };
+    let (pa, pb) = (line(a), line(b));
+    let y_at = |pts: &[(f64, f64)], x: f64| -> Option<f64> {
+        pts.windows(2).find(|w| (w[0].0 <= x && x <= w[1].0) || (w[1].0 <= x && x <= w[0].0)).map(|w| {
+            let span = w[1].0 - w[0].0;
+            if span.abs() < 1e-9 {
+                w[0].1
+            } else {
+                w[0].1 + (w[1].1 - w[0].1) * (x - w[0].0) / span
+            }
+        })
+    };
+    let mut sign = 0.0_f64;
+    for &(x, y) in &pa {
+        let Some(yb) = y_at(&pb, x) else { continue };
+        let d = y - yb;
+        if d.abs() < 0.05 {
             continue;
         }
-        let Some(nxt) = notes.iter().skip(i + 1).map(|&a| ev_at(a)).find(|n| voice_of(n) == voice_of(ev)) else { continue };
-        glissando(lines, ev, nxt);
+        if sign != 0.0 && d.signum() != sign {
+            return true;
+        }
+        sign = d.signum();
     }
+    false
 }
 
 /// A glissando's line, from after a note's head to before the next one's —
@@ -647,6 +757,7 @@ const SLUR_AGAINST: f64 = 20.0;
 const SLUR_ON_LINE: f64 = 3.0;
 
 /// A slur drawn on a line: what a phrasing slur over it goes round.
+#[derive(Clone, Copy)]
 struct Drawn {
     sys: usize,
     voice: u8,

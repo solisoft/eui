@@ -280,3 +280,31 @@ fn a_slur_down_to_the_bass_with_no_side_does_not_arch_over_the_system() {
     let top = sys.cross.iter().filter(|c| c.len() > 8).map(|c| top_of(c)).fold(f64::INFINITY, f64::min);
     assert!(top > sys.offsets[0], "the slur arches to {top}, over the upper staff's top line at {}", sys.offsets[0]);
 }
+
+/// Bar 15 written with no side for its slurs: the inner voice, slurred over
+/// its notes as a third voice is, cut through the melody's long slur. Two
+/// voices' slurs are kept apart: the short one, whose side no one set, goes
+/// under its notes; the melody's stays over. A side that is set stays.
+#[test]
+fn an_inner_voice_slur_does_not_cross_the_melody_slur() {
+    let src = |inner: &str| {
+        format!(
+            r#"\new Staff << \key f \major \time 4/4
+        \new Voice {{ \voiceOne f''8 bes'' bes''2( a''8 g'' | f''8 a'' d'' e'' f''4. e''8 | d''4. a'8 ~ a'4 g') }}
+        \new Voice {{ \voiceTwo f''4 e''2 e''4 | d''4. s8 s2 | s4. g'8 f'4 e' }}
+        \new Voice {{ \voiceThree s1 | s4. bes'8{inner} a' d'') f'( g' | f' a' d') s8 s2 }} >>"#
+        )
+    };
+    let slurs = |inner: &str| -> Vec<(f64, bool)> {
+        let eng = engrave(&src(inner), 120.0, &Layout::default()).unwrap();
+        let line = &eng.systems[0].lines[0];
+        line.curve_places.iter().filter(|c| c.kind == eui_score::marks::CurveKind::Slur).map(|c| (c.points[3].0 - c.points[0].0, c.up)).collect()
+    };
+    let drawn = slurs("(");
+    assert_eq!(drawn.len(), 3);
+    let long = drawn.iter().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+    assert!(long.1, "the melody's slur left its side");
+    assert_eq!(drawn.iter().filter(|s| !s.1).count(), 2, "an inner voice's slur stayed over its notes, through the melody's: {drawn:?}");
+    let set = slurs("^(");
+    assert!(set.iter().filter(|s| s.1).count() >= 2, "a slur written over (^() went under: {set:?}");
+}
