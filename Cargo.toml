@@ -9,6 +9,7 @@ members = [
     "crates/eui-audio",
     "crates/eui-score",
     "crates/eui-score-web",
+    "crates/eui-score-server",
     "crates/eui-video",
     "crates/eui-shader",
     "crates/eui-render",

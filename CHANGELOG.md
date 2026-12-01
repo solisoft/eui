@@ -24,6 +24,13 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- `eui-score-server`: the score engraver as a WebAssembly module with a
+  JSON door (`eui_abi`, `eui_alloc`, `eui_call`, `eui_free`; ABI 1), for a
+  Soli server to run from the application (`soli.toml`, `[eui]
+  score_wasm`) instead of compiling eui-score in: `layout`, `bands`,
+  `midi`, `pdf`, and `protocol` and `picture` for an EUI client too old to
+  engrave (score #1090). A fix to the engraver then ships with the app that
+  pins it, without a Soli release.
 - A score reads the rest of LilyPond's scripts, which were refused (score
   #1039): the ornaments `\upmordent`, `\downmordent`, `\downprall`,
   `\prallup`, `\pralldown`, `\haydnturn` and `\slashturn`; `\halfopen`,

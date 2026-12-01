@@ -1,0 +1,22 @@
+[package]
+name = "eui-score-server"
+description = "eui-score for a Soli server: the engraver as a WebAssembly module with a JSON door, which Soli loads from the application (soli.toml [eui] score_wasm)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "eui_score_server"
+# `cdylib` for the module Soli runs, `rlib` so it is tested natively and an
+# application's own crate can build it at its pin.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eui-score = { path = "../eui-score", version = "0.11.0" }
+serde_json = "1"
+
+[lints]
+workspace = true
