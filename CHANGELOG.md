@@ -45,8 +45,8 @@ release. A wire change lands here first, is released, and then the pin moves.
   `\prallmordent`, `\upprall` and `\lineprall` with them — they were
   drawn and not played; a long ornament on a short note shares the note.
 - A score opens the four scores the site held and its engraver refused,
-  as they are stored (score #1036, #1037; `tests/lilypond/real/`): a
-  Telemann aria, a set of Scottish tunes, a jig. What they needed: Scheme
+  as they are stored (score #1036, #1037; `tests/lilypond/real/`): an
+  aria with continuo, a set of tunes, a jig. What they needed: Scheme
   comments (`;` inside `#( … )`); a variable that holds its staff's
   `\addlyrics`, or a `\figuremode` block; a thorough bass written in a
   staff's own music, set over that staff; a context the `\layout`

@@ -1,10 +1,14 @@
-//! Files found in the wild, read as they are (score #1031, #1032): what
-//! `tests/lilypond/real/*.ly` hold is not edited to suit the engraver — a
-//! file opens, and what it says that is not drawn is passed over with a
-//! warning, never refused. The tests after them pin each construct the two
-//! files needed, on a source of its own. After them, the four scores the
-//! site held that its engraver refused (score #1036, #1037): a Telemann aria
-//! twice, a set of Scottish tunes and a jig that never prints its music.
+//! Whole files, read as they are (score #1031, #1032, #1036, #1037): what
+//! `tests/lilypond/real/*.ly` hold is written for these tests (score #1106)
+//! to exercise what files people keep by hand contain — a song with its
+//! words in a `\markup` after the score, a bass line over its tablature, an
+//! aria with a thorough bass and an ossia (twice: as written, and as a site
+//! stores it), a book of tunes in several `\score` blocks, a jig whose music
+//! is defined and never printed. Their melodies are traditional or written
+//! for the purpose, their words traditional or out of copyright. None is
+//! edited to suit the engraver: a file opens, and what it says that is not
+//! drawn is passed over with a warning, never refused. The tests after each
+//! group pin each construct those files need, on a source of its own.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic, clippy::arithmetic_side_effects)]
 
@@ -58,25 +62,28 @@ fn opens(name: &str) -> Parsed {
 }
 
 #[test]
-fn le_grand_cerf_opens_as_it_is() {
-    let p = opens("grand-cerf");
-    assert_eq!(p.header["title"], "Le grand cerf");
+fn a_song_with_its_words_after_the_score_opens_as_it_is() {
+    let p = opens("song-with-words-after");
+    assert_eq!(p.header["title"], "Frère Jacques");
     // One staff in a choir's group, its voice named, in F and 2/4.
     assert_eq!((p.staves.len(), p.staves[0].kind), (1, StaffKind::Notes));
     assert_eq!(p.staves[0].voices, vec![("V".to_string(), 1)]);
     assert!(p.groups.iter().any(|g| g.kind == GroupKind::Choir));
     let notes = keys(&p, 0);
-    assert_eq!(notes.len(), 51, "a note a syllable");
-    // r4 c8 f8 | f8. g16 f8 e8 | g4 c8 g8 …, from \relative c' in english.ly's names.
-    assert_eq!(notes[..9].concat(), vec![60, 65, 65, 67, 65, 64, 67, 72, 67]);
-    // … c4 c8 bf8 | d4 bf8 bf8: english.ly's B flat.
+    assert_eq!(notes.len(), 32, "a note a syllable");
+    // f8 g a f | f8 g a f | a8 …, from \relative c' in english.ly's names.
+    assert_eq!(notes[..9].concat(), vec![65, 67, 69, 65, 65, 67, 69, 65, 69]);
+    // … a8 bf c4: english.ly's B flat.
     assert!(notes.concat().contains(&70));
     assert_eq!(notes.last().unwrap(), &vec![65]);
+    // Two bars of 3/4 among the 2/4.
+    let whole: i64 = p.staves[0].events.iter().filter(|e| matches!(e.k, Kind::Note | Kind::Rest)).map(|e| e.ticks).sum();
+    assert_eq!(whole, 6 * eui_score::WHOLE / 2 + 2 * eui_score::WHOLE * 3 / 4);
     assert_eq!(p.paper.size.as_deref(), Some("a5"));
     assert_eq!(p.paper.staff_size, Some(18.0));
     // What is passed over, and said.
     assert_eq!(
-        said(&real("grand-cerf")),
+        said(&real("song-with-words-after")),
         vec![
             "the header field 'img' is not one a title page prints",
             "\\epsfile: a picture in a \\markup is not drawn",
@@ -89,52 +96,40 @@ fn le_grand_cerf_opens_as_it_is() {
             "\\epsfile: a picture in a \\markup is not drawn",
         ]
     );
-    // The song's words, written in a \markup after the score: under the music.
-    assert_eq!(
-        p.after_lines(),
-        [
-            "Dans sa maison un grand cerf",
-            "regardait par la fenêtre",
-            "un lapin venir a lui",
-            "et frapper ainsi.",
-            "Cerf, cerf,",
-            "ouvre moi !",
-            "ou le chasseur me tuera !",
-            "Lapin lapin",
-            "entre et viens,",
-            "me serrer la main."
-        ]
-    );
-    let (paged, _) = engrave_paper(&real("grand-cerf")).unwrap();
-    assert_eq!((paged.pages.len(), paged.after.len()), (1, 10));
+    // The song's words, written in a \markup after the score: under the
+    // music, a line of spaces left out.
+    assert_eq!(p.after_lines(), ["Frère Jacques, frère Jacques,", "dormez-vous ? dormez-vous ?", "Sonnez les matines,", "sonnez les matines :", "ding, dang, dong.", "Ding, dang, dong."]);
+    let (paged, _) = engrave_paper(&real("song-with-words-after")).unwrap();
+    assert_eq!((paged.pages.len(), paged.after.len()), (1, 6));
 }
 
 #[test]
-fn le_grand_cerf_sings_once_its_lyrics_line_is_uncommented() {
-    // The file keeps `\new Lyrics \lyricsto "V" { \LI }` commented out, the
-    // words in a \markup under the music: with the line back, they are sung.
-    let src = real("grand-cerf").replace("%    \\new Lyrics", "\\new Lyrics");
+fn the_song_sings_once_its_lyrics_line_is_uncommented() {
+    // The file keeps `\new Lyrics \lyricsto "V" { \words }` commented out,
+    // the words in a \markup under the music: with the line back, they are sung.
+    let src = real("song-with-words-after").replace("% \\new Lyrics", "\\new Lyrics");
+    assert_ne!(src, real("song-with-words-after"));
     let p = read(&src);
     assert_eq!(p.staves.len(), 1);
     let words = p.staves[0].lyrics.as_ref().unwrap();
-    assert_eq!(words.len(), 51);
-    assert_eq!((words[0].text.as_str(), words[3].text.as_str(), words[50].text.as_str()), ("Dans", "son", "main."));
+    assert_eq!(words.len(), 32);
+    assert_eq!((words[0].text.as_str(), words[3].text.as_str(), words[31].text.as_str()), ("Frè", "ques,", "dong."));
     engrave_paper(&src).unwrap();
 }
 
 #[test]
-fn blues_en_sib_opens_as_it_is() {
-    let p = opens("blues-en-sib");
-    assert_eq!((p.header["title"].as_str(), p.header["composer"].as_str()), ("Blues en Sib", "Bireli Lagrene"));
+fn a_bass_line_over_its_tablature_opens_as_it_is() {
+    let p = opens("bass-tab-blues");
+    assert_eq!((p.header["title"].as_str(), p.header["composer"].as_str()), ("Walking Blues in B flat", "written for the engraver's tests"));
     let kinds: Vec<StaffKind> = p.staves.iter().map(|s| s.kind).collect();
     assert_eq!(kinds, vec![StaffKind::ChordNames, StaffKind::Notes, StaffKind::TabStrings(4)]);
-    // Four choruses of twelve bars and the last chord: the chord names, a
+    // Two choruses of twelve bars and the last chord: the chord names, a
     // bar shorter, go on in silence.
     let whole = |s: usize| p.staves[s].events.iter().filter(|e| matches!(e.k, Kind::Note | Kind::Rest)).map(|e| e.ticks).sum::<i64>();
-    assert_eq!((whole(0), whole(1), whole(2)), (49 * eui_score::WHOLE, 49 * eui_score::WHOLE, 49 * eui_score::WHOLE));
+    assert_eq!((whole(0), whole(1), whole(2)), (25 * eui_score::WHOLE, 25 * eui_score::WHOLE, 25 * eui_score::WHOLE));
     // The group: a square bracket, the bass's name beside it.
     let g = p.groups.iter().find(|g| g.kind == GroupKind::Bracket).unwrap();
-    assert_eq!((g.first, g.last, g.name.as_str()), (1, 2, "Basse électrique"));
+    assert_eq!((g.first, g.last, g.name.as_str()), (1, 2, "Electric bass"));
     assert_eq!(p.staves[1].events.iter().find_map(|e| e.look.sym("systemStartDelimiter").map(str::to_owned)).as_deref(), Some("SystemStartSquare"));
     // The staff is written an octave over the tablature (\transpose c c')
     // and sounds where the tablature is (\transposition c).
@@ -143,13 +138,17 @@ fn blues_en_sib_opens_as_it_is() {
     assert!(staff.iter().zip(&tab).all(|(a, b)| a.iter().zip(b).all(|(x, y)| x - 12 == *y)));
     assert_eq!(p.staves[1].props.transposition, -12);
     assert_eq!(p.staves[2].props.string_tunings, vec![43, 38, 33, 28]);
-    // d'4 r g bf r4: \relative c, and its grace notes (cs' before, fs before g).
-    assert_eq!(tab[..3].concat(), vec![62, 55, 58]);
-    // The frets, on a bass's four strings: d' the G string's 19th, g its
-    // 12th, b flat its 15th; the last bar's chord <d af' c> a string each.
-    let eng = engrave(&real("blues-en-sib"), 900.0 / 8.0, &Layout::default()).unwrap();
+    // bf4 d f g: \relative c, and its grace notes (a before b flat, fs
+    // before g), which are not the bar's notes and take no time.
+    assert_eq!(tab[..4].concat(), vec![34, 38, 41, 43]);
+    // The frets, on a bass's four strings: b flat the A string's 1st, d the
+    // D string open, f its 3rd, g the G string open; d' further on the G
+    // string's 19th; the last bar's chord <bf f' af> a string each.
+    let eng = engrave(&real("bass-tab-blues"), 900.0 / 8.0, &Layout::default()).unwrap();
     let frets: Vec<Vec<(i64, i64)>> = eng.staves[2].iter().flat_map(|b| b.items.iter()).filter(|e| e.k == Kind::Note).map(|e| e.tab.clone()).collect();
-    assert_eq!(frets[..3], [vec![(1, 19)], vec![(1, 12)], vec![(1, 15)]]);
+    assert_eq!(frets[..4], [vec![(3, 1)], vec![(2, 0)], vec![(2, 3)], vec![(1, 0)]]);
+    assert!(frets.iter().any(|f| f == &vec![(1, 19)]));
+    assert_eq!(frets.last().unwrap(), &vec![(1, 13), (2, 15), (3, 13)]);
     assert!(frets.iter().flatten().all(|&(s, f)| (1..=4).contains(&s) && (0..=24).contains(&f)), "a fret off the neck");
     let lowest = tab.iter().flatten().min().unwrap();
     assert_eq!(*lowest, 28, "the open E string");
@@ -158,11 +157,11 @@ fn blues_en_sib_opens_as_it_is() {
     let names: Vec<String> = p.staves[0].events.iter().filter(|e| !e.chord_name.is_empty()).take(9).map(|e| e.chord_name.iter().map(|r| r.text.as_str()).collect::<String>()).collect();
     assert_eq!(names.len(), 9);
     assert!(names[0].starts_with('B') && names[1].starts_with('E') && names[4].starts_with('E') && names[7].starts_with('C'), "{names:?}");
-    // \midi { \tempo 4 = 100 }: 600 000 microseconds a quarter.
-    let bytes = midi(&real("blues-en-sib"), &MidiOptions::default()).unwrap();
-    assert!(bytes.windows(6).any(|w| w == [0xFF, 0x51, 0x03, 0x09, 0x27, 0xC0]));
+    // \midi { \tempo 4 = 120 }: 500 000 microseconds a quarter.
+    let bytes = midi(&real("bass-tab-blues"), &MidiOptions::default()).unwrap();
+    assert!(bytes.windows(6).any(|w| w == [0xFF, 0x51, 0x03, 0x07, 0xA1, 0x20]));
     // Nothing is passed over.
-    assert_eq!(said(&real("blues-en-sib")), Vec::<String>::new());
+    assert_eq!(said(&real("bass-tab-blues")), Vec::<String>::new());
 }
 
 #[test]
@@ -208,8 +207,8 @@ fn a_voice_holds_its_lyrics_and_lyricsto_takes_a_variable_in_braces() {
 
 #[test]
 fn markup_this_does_not_draw_keeps_its_words() {
-    let p = read("\\header { title = \\markup { \\override #'(font-name . \"petitamedium\") \"Le grand cerf\" } img = \\markup { \\epsfile #X #30 #\"cerf.eps\" } } { c'4 }");
-    assert_eq!(p.header["title"], "Le grand cerf");
+    let p = read("\\header { title = \\markup { \\override #'(font-name . \"Linux Biolinum\") \"Frère Jacques\" } img = \\markup { \\epsfile #X #30 #\"bell.eps\" } } { c'4 }");
+    assert_eq!(p.header["title"], "Frère Jacques");
     // Over a note: a command of nobody's is said, its words drawn; a picture left out.
     let src = "{ c'4^\\markup { \\typewriter \"dolce\" \\epsfile #X #3 #\"a.eps\" \\fontsize #-3 \"e\" } d'4 }";
     let p = read(src);
@@ -393,9 +392,9 @@ fn a_transposition_is_played_and_the_midi_block_gives_the_tempo() {
     assert_eq!(tempo("\\score { { \\tempo 4 = 120 c'4 } \\midi { \\tempo 4 = 90 } }", &MidiOptions::default()), vec![666_666, 500_000]);
 }
 
-// ---- Score #1036, #1037: the four the site held and could not open ---------
+// ---- Score #1036, #1037: an aria, a book of tunes, a jig ------------------
 
-const TELEMANN_SAID: [&str; 30] = [
+const ARIA_SAID: [&str; 17] = [
     "\\paper's two-sided is not read",
     "\\paper's inner-margin is not read",
     "the long s and the ligatures of an old print (ſ, ﬅ, ß …) are set in plain letters: the words' face has none",
@@ -404,42 +403,29 @@ const TELEMANN_SAID: [&str; 30] = [
     "implicitBassFigures in \\with is not read",
     "\\override StaffSymbol.line-thickness in \\layout is not drawn",
     "\\override Slur.thickness in \\layout is not drawn",
-    "\\override Tie.minimum-length in \\layout is not drawn",
     "\\override Stem.thickness in \\layout is not drawn",
-    "\\override Hairpin.thickness in \\layout is not drawn",
-    "\\override BarLine.hair-thickness in \\layout is not drawn",
-    "\\override BarNumber.break-align-symbols in \\layout is not drawn",
     "\\override BarNumber.X-offset in \\layout is not drawn",
-    "\\override BarNumber.Y-offset in \\layout is not drawn",
-    "\\override BarNumber.font-name in \\layout is not drawn",
     "\\override BarNumber.font-size in \\layout is not drawn",
-    "\\override LyricText.font-name in \\layout is not drawn",
     "\\override LyricText.font-size in \\layout is not drawn",
-    "\\override InstrumentName.font-name in \\layout is not drawn",
-    "\\override InstrumentName.font-size in \\layout is not drawn",
-    "\\override BarNumber.padding in \\layout is not drawn",
-    "figuredBassPlusStrokedAlist in \\layout is not read",
     "figuredBassPlusDirection in \\layout is not read",
-    "\\override BassFigure.font-name in \\layout is not drawn",
     "\\override BassFigure.font-size in \\layout is not drawn",
     "\\override NoteHead.style in \\layout is not drawn",
-    "\\override Custos.style in \\layout is not drawn",
     "\\consists in \\layout is not read",
     "\\accepts in \\layout is not read",
 ];
 
-fn telemann(name: &str) {
+fn aria(name: &str) {
     let p = opens(name);
-    assert_eq!(p.header["title"], "telemann");
+    assert_eq!(p.header["title"], "Aria");
     // The flute, the soprano, the continuo with its figures over it and
     // its ossia under it.
     let kinds: Vec<StaffKind> = p.staves.iter().map(|s| s.kind).collect();
     assert_eq!(kinds, vec![StaffKind::Notes, StaffKind::Notes, StaffKind::Figures, StaffKind::Notes, StaffKind::Ossia]);
     assert!(p.staves[2].props.above && p.staves[4].props.below);
     assert_eq!(p.staves[3].name.as_deref(), Some("bc"));
-    // Forty-six bars of 4/4 with their pickup, every staff.
+    // Thirteen bars of 4/4 with their pickup, every staff.
     let whole = |s: usize| p.staves[s].events.iter().filter(|e| matches!(e.k, Kind::Note | Kind::Rest)).map(|e| e.ticks * e.count.max(1)).sum::<i64>();
-    assert!((0..5).all(|s| whole(s) == 46 * eui_score::WHOLE), "{:?}", (0..5).map(whole).collect::<Vec<_>>());
+    assert!((0..5).all(|s| whole(s) == 13 * eui_score::WHOLE), "{:?}", (0..5).map(whole).collect::<Vec<_>>());
     // \clef french: a G clef on the first line.
     let clef = p.staves[0].events.iter().find(|e| e.k == Kind::Clef).unwrap().clef;
     assert_eq!(Some(clef), eui_score::parse::Clef::named("french"));
@@ -449,14 +435,14 @@ fn telemann(name: &str) {
     let figures: Vec<Vec<String>> =
         p.staves[2].events.iter().filter(|e| !e.figures.is_empty()).map(|e| e.figures.iter().map(|l| l.iter().map(|r| r.text.as_str()).collect::<String>()).collect()).collect();
     assert_eq!(figures.len(), 12);
-    assert_eq!(figures[..4], [vec!["6", "4"], vec!["5", "3"], vec!["7"], vec!["7"]]);
-    // The ossia: a quarter a lasting a sixteenth, "Orig." over it, in bar 11.
+    assert_eq!(figures[..4], [vec!["6", "4"], vec!["5", "3"], vec!["7"], vec!["6"]]);
+    // The ossia: a quarter a lasting a sixteenth, "Orig." over it, in bar 9.
     let ossia: Vec<&eui_score::parse::Ev> = p.staves[4].events.iter().filter(|e| e.k == Kind::Note).collect();
     assert_eq!(ossia.len(), 1);
     assert_eq!((ossia[0].base, ossia[0].ticks, ossia[0].texts[0].text.as_str()), (4, eui_score::WHOLE / 16, "Orig."));
-    // The words, the old print's letters written out: "sein Geist steht".
+    // The words, the old print's letters written out: "der Wald ſteht ſchwarz".
     let words: Vec<&str> = p.staves[1].lyrics.as_ref().unwrap().iter().map(|s| s.text.as_str()).collect();
-    for word in ["Geist", "steht", "sein", "biss", "sie", "ist"] {
+    for word in ["ist", "steht", "schwarz", "schwei", "sen", "stei", "sse"] {
         assert!(words.contains(&word), "{word} in {words:?}");
     }
     // "Da Capo.", written in the bass: the score's, said by its first staff.
@@ -465,36 +451,46 @@ fn telemann(name: &str) {
     // \paper: 18.5 cm lines, pages numbered from 2, a header each side.
     assert_eq!((p.paper.line_width, p.paper.first_page_number, p.paper.staff_size), (Some(185.0), Some(2), Some(16.0)));
     assert!(p.paper.odd_header.is_some() && p.paper.even_header.is_some());
-    assert_eq!(said(&real(name)), TELEMANN_SAID);
+    assert_eq!(said(&real(name)), ARIA_SAID);
     // Engraved: every syllable has its note — a beam written by hand holds
     // one, as a slur does — so the last word is under the last bar.
     let eng = engrave(&real(name), 900.0 / 8.0, &Layout::default()).unwrap();
     let sung: Vec<(usize, String)> =
         eng.staves[1].iter().enumerate().flat_map(|(b, bar)| bar.items.iter().filter_map(move |e| e.lyric.as_ref().map(|l| (b, l.text.clone())))).filter(|(_, t)| !t.is_empty()).collect();
-    assert_eq!(sung.last().unwrap(), &(eng.staves[1].len() - 1, "neu.".to_string()));
+    assert_eq!(sung.last().unwrap(), &(eng.staves[1].len() - 1, "bar.".to_string()));
     assert_eq!(sung.len(), words.iter().filter(|w| !w.is_empty()).count());
+    // A skip under a note (`klar; __ _`) is a word of nothing.
+    assert_eq!((words.len(), sung.len()), (43, 42));
     let (paged, _) = engrave_paper(&real(name)).unwrap();
-    assert_eq!(paged.pages.len(), 3);
+    assert_eq!(paged.pages.len(), 1);
 }
 
 #[test]
-fn telemann_opens_as_it_is() {
-    telemann("telemann");
+fn an_aria_with_a_thorough_bass_and_an_ossia_opens_as_it_is() {
+    aria("aria-with-ossia");
 }
 
 #[test]
-fn telemann_as_the_site_stored_it_opens_too() {
-    telemann("telemann-prod");
+fn the_aria_as_a_site_stores_it_opens_too() {
+    // The same file with CRLF line ends, no blank lines and no newline at its end.
+    let stored = real("aria-as-stored");
+    assert!(stored.contains("\r\n") && !stored.ends_with('\n'));
+    assert_eq!(stored.replace("\r\n", "\n"), real("aria-with-ossia").lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n"));
+    aria("aria-as-stored");
 }
 
 #[test]
-fn set_2_antiquities_opens_as_it_is() {
-    let p = opens("set-2-antiquities");
+fn a_book_of_tunes_in_several_scores_opens_as_it_is() {
+    let p = opens("tunes-in-movements");
     // The book's titles; each score's own title is its piece's.
-    assert_eq!((p.header["title"].as_str(), p.header["subtitle"].as_str(), p.header["piece"].as_str()), ("Set 2", "Antiquities of Scottish Music", "I. Johnnie Cope"));
+    assert_eq!((p.header["title"].as_str(), p.header["subtitle"].as_str(), p.header["piece"].as_str()), ("Four Tunes", "A Set for the Engraver", "I. Over the Hill"));
     assert_eq!(p.staves.len(), 1);
     let pieces: Vec<String> = p.staves[0].events.iter().filter(|e| e.k == Kind::Movement).map(|e| e.texts[0].text.clone()).collect();
-    assert_eq!(pieces, ["II. Miss Hog, Newliston", "III. Mrs Morthland", "IV. As a Thòiseach"]);
+    assert_eq!(pieces, ["II. The Ferry Reel", "III. Calm Water", "IV. Òran Beag"]);
+    // 4/4 with a quarter's pickup, two tunes of 2/2 and one of 6/8 with an
+    // eighth's: 30 bars' worth, `e' 4` and `e'8d'` read as written.
+    let whole: i64 = p.staves[0].events.iter().filter(|e| matches!(e.k, Kind::Note | Kind::Rest)).map(|e| e.ticks).sum();
+    assert_eq!(whole, 30 * eui_score::WHOLE);
     // Each tune's number beside its first line: the circle round it is not drawn.
     let names: Vec<String> = eui_score::look::changes(&p.staves[0].events, eui_score::look::INSTRUMENT_NAME)
         .into_iter()
@@ -506,7 +502,7 @@ fn set_2_antiquities_opens_as_it_is() {
     assert_eq!(names, ["1", "2", "3", "4"]);
     assert_eq!((p.paper.left, p.paper.right, p.paper.top, p.paper.staff_size), (Some(15.0), Some(15.0), Some(10.0), Some(18.0)));
     assert_eq!(
-        said(&real("set-2-antiquities")),
+        said(&real("tunes-in-movements")),
         vec![
             "\\paper's print-all-headers is not read",
             "the header field 'page-count' is not one a title page prints",
@@ -517,22 +513,22 @@ fn set_2_antiquities_opens_as_it_is() {
         ]
     );
     // On its paper: one page, the first tune's number beside its first line.
-    let (paged, _) = engrave_paper(&real("set-2-antiquities")).unwrap();
+    let (paged, _) = engrave_paper(&real("tunes-in-movements")).unwrap();
     assert_eq!(paged.pages.len(), 1);
     assert_eq!(paged.systems[0].names, ["1"]);
 }
 
 #[test]
 fn a_jig_that_never_prints_its_music_shows_the_last_it_defines() {
-    for name in ["untitled-jig", "untitled-jig-versioned"] {
+    for name in ["jig-never-printed", "jig-versioned"] {
         let p = opens(name);
-        assert_eq!((p.header["title"].as_str(), p.header["composer"].as_str()), ("Untitled Jig", "from a recording by Seamus Egan"));
+        assert_eq!((p.header["title"].as_str(), p.header["composer"].as_str()), ("A Jig in Three Parts", "written for the engraver's tests"));
         assert_eq!(p.staves.len(), 1);
-        // \fixed c' { … e8 e e g fis e …: 24 bars of 6/8.
-        assert_eq!(keys(&p, 0)[..6].concat(), vec![64, 64, 64, 67, 66, 64]);
+        // \fixed c' { … d8 fis a d' a fis …: 24 bars of 6/8.
+        assert_eq!(keys(&p, 0)[..6].concat(), vec![62, 66, 69, 74, 69, 66]);
         let whole: i64 = p.staves[0].events.iter().filter(|e| matches!(e.k, Kind::Note | Kind::Rest)).map(|e| e.ticks).sum();
         assert_eq!(whole, 24 * eui_score::WHOLE * 6 / 8);
-        assert_eq!(said(&real(name)), vec!["the header field 'encoder' is not one a title page prints", "this file never prints its music: \\PAVA, the last it defines, is shown"]);
+        assert_eq!(said(&real(name)), vec!["the header field 'encoder' is not one a title page prints", "this file never prints its music: \\tune, the last it defines, is shown"]);
         // The repeat keeps its sign where \section follows it.
         let eng = engrave(&real(name), 900.0 / 8.0, &Layout::default()).unwrap();
         assert_eq!((eng.staves[0][7].bar.as_str(), eng.staves[0][15].bar.as_str()), (":|.", "||"));
@@ -551,7 +547,7 @@ fn a_file_with_its_music_printed_is_not_given_another() {
 
 #[test]
 fn a_scheme_comment_is_passed_over() {
-    let src = "\\paper {\n  #(define fonts\n    (set-global-fonts\n      ; #:music \"beethoven\"\n      ;  #:factor (/ staff-height pt 20)\n  ))\n  line-width = 18.5 \\cm\n}\n\\layout { \\context { \\Score \\override VerticalAxisGroup.default-staff-staff-spacing =\n #'((basic-distance . 0)\n (padding . -0 ) ;ajustez pour l'ossia\n ) } }\n{ c'1 }";
+    let src = "\\paper {\n  #(define fonts\n    (set-global-fonts\n      ; #:music \"beethoven\"\n      ;  #:factor (/ staff-height pt 20)\n  ))\n  line-width = 18.5 \\cm\n}\n\\layout { \\context { \\Score \\override VerticalAxisGroup.default-staff-staff-spacing =\n #'((basic-distance . 0)\n (padding . -0 ) ;room for the ossia\n ) } }\n{ c'1 }";
     let p = read(src);
     assert_eq!(p.paper.line_width, Some(185.0));
     // Outside Scheme a semicolon is still not notation.
@@ -643,9 +639,9 @@ fn a_beam_written_by_hand_holds_its_syllable() {
 #[test]
 fn markup_takes_a_number_after_a_space_and_one_over_another() {
     // `\fontsize # 4`, `#.2`, `\combine a b`, `\number`.
-    let src = "\\header { title = \\markup { \\override #'(font-name . \"Copperplate\") \\fontsize # 4 \\bold \"Set 2\" } }\n\\new Staff { \\set Staff.instrumentName = \\markup { \\combine \\draw-circle #2.2 #.2 ##f \\vcenter \\halign #CENTER \\huge \\number \"1\" } c'1 }";
+    let src = "\\header { title = \\markup { \\override #'(font-name . \"Linux Libertine\") \\fontsize # 4 \\bold \"Four Tunes\" } }\n\\new Staff { \\set Staff.instrumentName = \\markup { \\combine \\draw-circle #2.2 #.2 ##f \\vcenter \\halign #CENTER \\huge \\number \"1\" } c'1 }";
     let p = read(src);
-    assert_eq!(p.header["title"], "Set 2");
+    assert_eq!(p.header["title"], "Four Tunes");
     assert_eq!(said(src), vec!["\\draw-circle is not markup this draws"]);
     // A lone staff's name is drawn beside it, its line indented for it.
     let eng = engrave(src, 900.0 / 8.0, &Layout::default()).unwrap();
@@ -678,8 +674,8 @@ fn letters_the_face_lacks_are_made_or_written_out() {
         assert!(face.contains_key(&ch), "{ch}");
     }
     // A syllable's ligatures, in plain letters.
-    let p = read("{ c'4 d' e' f' } \\addlyrics { Gei -- ﬅe biß \u{FB08}e }");
+    let p = read("{ c'4 d' e' f' } \\addlyrics { Ga -- ﬅe Fluß \u{FB08}e }");
     let words: Vec<&str> = p.staves[0].lyrics.as_ref().unwrap().iter().map(|s| s.text.as_str()).collect();
-    assert_eq!(words, ["Gei", "ste", "biss", "sie"]);
+    assert_eq!(words, ["Ga", "ste", "Fluss", "sie"]);
     assert_eq!(p.warnings.len(), 1);
 }

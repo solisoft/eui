@@ -119,7 +119,7 @@ fn read_letters() -> Letters {
 }
 
 /// The accented letters TeX Gyre Schola's outlines here lack (score #1037:
-/// "Thòiseach" lost its ò): each made of a letter's body and the accent of
+/// a tune's title lost its ò): each made of a letter's body and the accent of
 /// one the face has — ò of o and à's grave — or, where the face has no such
 /// accent, the bare letter; a long s is an s. A word keeps all its letters.
 fn accented(face: &mut HashMap<char, Letter>) {

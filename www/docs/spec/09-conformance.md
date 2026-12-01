@@ -1124,11 +1124,14 @@ version 7) and a margin.
   (`a_tablature_puts_each_note_on_the_highest_string_that_reaches_it`); a
   rehearsal mark stands over an ottava's figure beside it
   (`a_rehearsal_mark_stands_over_an_ottava_that_starts_beside_it`).
-- **A file found in the wild opens as it is written** (03 §1.4; score
-  #1031, #1032), in `crates/eui-score/tests/real_files.rs`: the two files
-  of `tests/lilypond/real/`, unedited, engrave on a screen and on their
-  paper, play and print, with the warnings listed and no refusal
-  (`le_grand_cerf_opens_as_it_is`, `blues_en_sib_opens_as_it_is`); a bare
+- **A whole file opens as it is written** (03 §1.4; score #1031, #1032,
+  #1106), in `crates/eui-score/tests/real_files.rs`: a song with its words
+  after the score and a bass line over its tablature, files of
+  `tests/lilypond/real/` written for the tests the way files kept by hand
+  are, engrave on a screen and on their paper, play and print, with the
+  warnings listed and no refusal
+  (`a_song_with_its_words_after_the_score_opens_as_it_is`,
+  `a_bass_line_over_its_tablature_opens_as_it_is`); a bare
   word names a context and a voice makes its staff
   (`a_context_is_named_by_a_bare_word_and_a_voice_makes_its_staff`); a
   voice holds its lyrics, a variable in their braces
@@ -1146,12 +1149,14 @@ version 7) and a margin.
   the one it names (`a_group_is_joined_by_the_sign_it_names`);
   `\transposition` and `\midi`'s `\tempo` are played
   (`a_transposition_is_played_and_the_midi_block_gives_the_tempo`).
-- **The scores the site held open as they are stored** (03 §1.4; score
-  #1036, #1037), in `crates/eui-score/tests/real_files.rs`: the Telemann
-  aria twice, the set of Scottish tunes and the jig, unedited, engrave,
-  play and print with the warnings listed (`telemann_opens_as_it_is`,
-  `telemann_as_the_site_stored_it_opens_too`,
-  `set_2_antiquities_opens_as_it_is`,
+- **Files of the kinds the site held open as they are stored** (03 §1.4;
+  score #1036, #1037, #1106), in `crates/eui-score/tests/real_files.rs`: an
+  aria with a thorough bass and an ossia (as written, and with a site's
+  CRLF line ends), a book of tunes in several scores and a jig that never
+  prints its music, unedited, engrave, play and print with the warnings
+  listed (`an_aria_with_a_thorough_bass_and_an_ossia_opens_as_it_is`,
+  `the_aria_as_a_site_stores_it_opens_too`,
+  `a_book_of_tunes_in_several_scores_opens_as_it_is`,
   `a_jig_that_never_prints_its_music_shows_the_last_it_defines`,
   `a_file_with_its_music_printed_is_not_given_another`); a Scheme comment
   (`a_scheme_comment_is_passed_over`); a variable's `\addlyrics` and a
