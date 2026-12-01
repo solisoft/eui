@@ -1333,3 +1333,61 @@ version 7) and a margin.
 - **A server applies what it can.** lang applies a `score_edit` entry by
   entry, ignoring one with an item, head or pitch out of range
   (`a_score_edit_is_applied_entry_by_entry`).
+
+## 14. Text selection and find in page (03 §3.6, §3.7)
+
+Vectors live in `crates/eui-client/tests/select_find.rs`,
+`crates/eui-client/src/chrome.rs`, `crates/eui-client/src/worker/mod.rs`, and
+`crates/eui-render/tests/render.rs`:
+
+- **Drag selection and copy** (03 §3.6): dragging across a `text` node
+  selects the spanned substring, suppresses a stray `click` on lift, and
+  `Ctrl+C` places it on the clipboard with zero wire frames
+  (`drag_selects_and_copies_text_without_click_or_wire_frames`).
+- **Multi-node selection and `Ctrl+A`** (03 §3.6): dragging across multiple
+  `text` nodes joins them with `\n` in document order; `Ctrl+A` selects all
+  laid-out `text` nodes and `Escape` clears the selection
+  (`multi_node_selection_and_select_all_copy_in_document_order`).
+- **Double-click word selection** (03 §3.6): double-clicking a plain `text`
+  node selects the word under the pointer (`double_click_selects_word_in_plain_text`).
+- **Selection safety under tree replacement, cancel, and click jitter** (03 §3.6):
+  replacing a node that reuses its arena slot clears any selection on it
+  (`replacing_selected_node_clears_selection_even_if_slot_reused`),
+  cancelling a press clears armed selection so a subsequent move does not select
+  (`cancel_press_disarms_text_selection`), and small jitter under the 6 px slop
+  still fires `click` without selecting
+  (`small_click_jitter_still_clicks_without_selecting`).
+- **Find in page** (03 §3.7): case-insensitive search finds all occurrences
+  in document order, steps forward and backward with wrap-around, reveals
+  off-screen matches by scrolling (emitting `scroll` when handled), updates
+  matches across a server batch, and clears cleanly
+  (`find_in_page_matches_steps_scrolls_and_tracks_batches`,
+  `find_reveal_emits_scroll_event_when_scroller_handles_scroll`).
+- **Chrome find bar and worker bridge** (03 §3.7): `Chrome` find-bar focus,
+  address-bar coexistence, and `Escape` / `Enter` routing
+  (`chrome_find_bar_focus_and_address_bar_coexist`), plus `claims_find` and
+  `find_status` crossing the worker pipe (`find_and_claims_find_cross_the_worker_pipe`).
+- **Highlight pixels** (03 §3.6, §3.7): `TextHighlight` paints selection in
+  `accent.base` (30 %) and find matches in `warning.base` (30 % / 65 %)
+  behind the glyphs (`text_highlights_paint_selection_and_find_matches`).
+
+## 15. Cross-language protocol 11 wire vectors
+
+`spec/vectors/protocol-11.json` holds canonical hex-encoded frames covering
+protocols 5–11 (`Hello` with `Offer::Adopt`, `Welcome` with `Start::Adopted`,
+`DefGradient`, `StyleRecord` v7/v6/v5 downgrades, `NodeKind::Score`,
+`EventKind::Midi` / `ScorePick` / `ScoreInfo` / `ScoreEdit`, and pipe-only
+`Fetch` / `Asset` frames). `crates/eui-proto/tests/cross_lang_vectors.rs`
+(`protocol_11_vectors_round_trip_and_match_committed_file`) holds the file to
+`eui-proto` byte for byte, and each server SDK in `clients/` validates its
+decoder and encoder against the same vectors.
+
+- **Standalone SDK `score` refusal below protocol 9** (03 §1.4): each server
+  SDK without a built-in LilyPond engraver refuses a `score` node below
+  protocol 9, chunks `src` past 4 KiB on UTF-8 boundaries (up to 1024 chunks /
+  512 KiB), and raises `protocol_min` for `midi` (9) and `scene` (2):
+  `score_protocol_gate_chunking_and_capability_protocol_min` (`clients/eui-rust`),
+  `test_score_gate_chunking_manifest_and_gradient_validation` (`clients/eui-python`,
+  `clients/eui-ruby`), `TestScoreProtocolGateAndChunking` (`clients/eui-go`),
+  `test/vectors.test.js` (`clients/eui-node`), and `tests/vectors_test.php`
+  (`clients/eui-php`).

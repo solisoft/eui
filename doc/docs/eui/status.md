@@ -2095,11 +2095,8 @@ client does not in fact refuse an index past its scale — `check_style` is
 tested but called nowhere on the `DefStyle` path, and layout reads such an
 index as 0 px or `auto` — so what the fallback saves a version-5 client from
 is a silently collapsed gap, not the refused batch 05 §2 says it owes.
-The six servers in `clients/` are unchanged: each is its own repository,
-still at protocol 4, with the thirteen-step table in its `theme` helper, so a
-session with them never reaches 6 and never carries 13–17 unless a view
-writes the index by hand. Raising one to 6 is that table's five entries and
-the same fallback in its style encoder.
+The six servers in `clients/` were unchanged at the time of protocol 6 (and
+have since been ported to protocol 11 in the consolidation pass below).
 
 The catalogue is 571 definitions over six files. `tests/tw_spec.sl` is 23
 tests and 591 assertions, one of which sends every one of the 302 example
@@ -2645,9 +2642,10 @@ presses from `score_pick` and the note model, never from an engraving
 a note moved in Beethoven's full score is 29–35 ms of server time and a
 render of Frère Jacques 4–7 ms, none of it engraving. The catalogue's
 `score()` still draws canvases, because it runs on servers that do not
-know the kind. Not done: the six libraries in `clients/` speak protocol 4
-and have no engraver to fall back on, so a `score` waits until they reach
-9; and protocol 9 is raised on the branch, not yet released.
+know the kind. The six libraries in `clients/` have since been ported to
+protocol 11 (below) and emit `NodeKind::Score` for protocol 9+ sessions while
+rejecting it below protocol 9 (they have no built-in engraver for canvas
+fallback).
 
 **And music the client edits** (2026-10-17, protocol 10). A drag on a note
 in the score editor used to be a server render for every line crossed; the
@@ -2970,11 +2968,25 @@ The rest are still open:
 - **`Blob` (01 §6), server to client.** `examples/counter-server` sends one;
   `lang/src/serve/eui/session.rs` refuses it and none of the six SDKs
   implements it. The client half is built and has nothing to talk to.
-- Selecting text that is not in a field, and copying it. Selection and
-  `Ctrl+C` belong to `input` and `textarea`; a table cell, a label or a
-  `code_block` cannot be selected, which is a browser freebie people reach
-  for without thinking. Related: there is no find-in-page.
 - Printing, and anything that would produce a PDF.
+
+## Recently consolidated
+
+- **Modular `eui-client`.** `driver.rs` (10 400 lines), `app.rs` (6 167 lines)
+  and `worker.rs` (3 574 lines) are split into thematic submodules under
+  `driver/`, `app/` and `worker/`.
+- **Optional subsystem Cargo features on `eui-client`.** `score`, `scene`,
+  `audio`, `midi` and `video` are now Cargo features (all enabled in `default`
+  so full builds are unchanged, and all removable with `--no-default-features`
+  for minimal builds).
+- **Selecting text everywhere and find in page (03 §3.6, §3.7).** Dragging
+  across any `text` node (or double-clicking a word, or `Ctrl+A`) selects text
+  and `Ctrl+C` copies it with zero wire frames; `Ctrl+F` opens a live
+  find-in-page bar with case-insensitive matching, `Enter`/`Shift+Enter`/`F3`
+  navigation, auto-scroll reveal, and `TextHighlight` rendering in `eui-render`.
+- **Cross-language protocol 11 vectors (`spec/vectors/protocol-11.json`).**
+  Canonical wire vectors verified by `eui-proto` and shared across the six
+  server SDKs in `clients/` (ported from protocol 4 to protocol 11).
 
 ## Scope, stated plainly
 

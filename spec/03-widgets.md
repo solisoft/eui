@@ -552,7 +552,11 @@ same source, width, staff space and page — the same rectangles and the same
 non-zero fills (§1.1, kinds `1` and `5`), cut from the same glyph outlines —
 so a server that falls back to paths for an older client (§4) and a client
 that engraves draw one picture. `eui-score`'s golden tests hold the two to a
-hundredth of a pixel.
+hundredth of a pixel. A server library that carries no LilyPond engraver
+(such as the standalone SDKs in `clients/`) MUST NOT emit a `score` node to
+a session below protocol 9; it refuses the render at encode time, and an
+application requiring `score` SHOULD set `protocol_min >= 9` in its manifest
+so older clients fail cleanly at the handshake.
 
 **What the source may say** (protocol 11). Beyond the catalogue's subset
 (§4), a client of protocol 11 engraves LilyPond as people write it, each
@@ -1616,6 +1620,55 @@ A client MUST tell the person which host it is about to open, and MUST NOT
 report back whether it opened, when, or whether it failed: an answer is a
 probe for whether there is a browser here at all, with a clock beside it
 ([`08-security.md`](08-security.md) §8).
+
+### 3.6 Selecting and copying text
+
+Any `text` node — a table cell, a label, a paragraph, a code block — is
+selectable by the person without asking the server. Like an editable field's
+caret and selection (§3), a non-editable selection is **entirely the
+client's**: nothing is added to the wire, no event is emitted, and copying
+the selection is the person's act on their own clipboard (not `clipboard.read`).
+
+- **Drag to select.** A primary press on a `text` node that is not inside an
+  editable node, not on a `track`, not on a `drag` source, and not on a node
+  carrying a `pointer_move` handler arms a selection at the nearest glyph edge.
+  Moving past the drag slop (6 logical px) starts the selection and extends it
+  across one or more `text` nodes in document order; lifting the button ends
+  the drag without emitting a `click` on whatever sits behind it. A press that
+  does not drag leaves normal click behaviour untouched and clears any prior
+  selection.
+- **Double-click to select a word.** On a `text` node with no `click` or
+  `double_click` handler on its path, a double-click selects the word under
+  the pointer.
+- **Copy and select all.** While no editable node is focused and no focused
+  node claims the key (§3.1), `Ctrl+C` (`⌘+C` on macOS) copies the selected
+  text to the system clipboard (joining distinct `text` nodes with `\n`),
+  `Ctrl+A` (`⌘+A`) selects all laid-out `text` nodes in document order, and
+  `Escape` clears the selection.
+- **Appearance.** Selected glyph ranges are painted behind the ink in
+  `accent.base` at 30 % opacity, one rectangle per line — the same colour as
+  an editable field's selection (§3). A tree update that removes either end
+  of the selection clears it.
+
+### 3.7 Find in page
+
+A client SHOULD offer client-side text search across the laid-out page
+(`Ctrl+F` / `⌘+F` in the window, unless the focused node claims `f` under
+§3.1). Search is **entirely the client's**: the query never crosses the wire,
+and revealing an off-screen match emits only the ordinary `scroll` event (06
+§1) when the enclosing scroller carries a `scroll` handler.
+
+- **Matching.** Matches are case-insensitive substring occurrences across all
+  laid-out `text` nodes in document order (not `input` or `textarea` values).
+  When a batch updates the tree while a query is open, matches are recomputed
+  against the new tree without losing the query.
+- **Navigation.** Setting a non-empty query selects the first match and
+  scrolls the nearest enclosing scroller so that the matching node is in
+  view; `Enter` / `F3` advances to the next match and `Shift+Enter` /
+  `Shift+F3` steps backward, wrapping at both ends; `Escape` closes search
+  and clears all highlights.
+- **Appearance.** Every match is painted behind the ink in `warning.base` at
+  30 % opacity, and the active match in `warning.base` at 65 % opacity.
 
 ## 4. The catalogue contract
 

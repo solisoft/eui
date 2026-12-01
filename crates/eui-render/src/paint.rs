@@ -114,6 +114,31 @@ pub struct Editing {
     pub caret_on: bool,
 }
 
+/// Which kind of highlight is painted behind a range of glyphs (03 §3.6, §3.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HighlightKind {
+    /// Non-editable text selection (03 §3.6): `accent.base` at 30 % opacity.
+    Selection,
+    /// Find-in-page match (03 §3.7): `warning.base` at 30 % opacity.
+    FindMatch,
+    /// Active find-in-page match (03 §3.7): `warning.base` at 65 % opacity.
+    FindCurrent,
+}
+
+/// A highlighted byte range in a text node — a non-editable selection or a
+/// find-in-page match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextHighlight {
+    /// The node carrying the text.
+    pub node: NodeIx,
+    /// Start byte offset, `<= end`.
+    pub start: usize,
+    /// End byte offset.
+    pub end: usize,
+    /// Which highlight colour and opacity to paint.
+    pub kind: HighlightKind,
+}
+
 /// A node's resolved paint colours, linear RGBA; `None` draws nothing.
 /// What a transition interpolates — and, since 03 §5's entrance animates a
 /// frost as well as a fade, the blur radius rides here too.
@@ -655,6 +680,9 @@ pub struct Scene<'a> {
     pub cache: &'a mut PaintCache,
     /// The field being edited: its caret and selection (03 §3).
     pub editing: Option<Editing>,
+    /// Highlighted ranges on text nodes: non-editable selections (03 §3.6) and
+    /// find-in-page matches (03 §3.7).
+    pub highlights: &'a [TextHighlight],
     /// Seconds on the client's clock, for `spin` (03 §5).
     pub now: f32,
     /// Whether this session was granted `scene` (08 §3).
@@ -705,6 +733,8 @@ pub fn paint(scene: &mut Scene<'_>) -> DrawList {
     scene.cache.begin();
     let anims = by_node(scene.anims);
     let movers = by_node(scene.movers);
+    let mut highlights: Vec<(u32, usize)> = scene.highlights.iter().enumerate().filter(|(_, h)| h.start < h.end).map(|(i, h)| (h.node.raw(), i)).collect();
+    highlights.sort_by_key(|(n, _)| *n);
     let mut p = Painter {
         scene,
         list,
@@ -721,6 +751,7 @@ pub fn paint(scene: &mut Scene<'_>) -> DrawList {
         blur: None,
         anims,
         movers,
+        highlights,
     };
     p.node(root);
     // 03 §2.4: an `overlay` is a layer above the normal flow — it paints
@@ -804,6 +835,8 @@ struct Painter<'s, 'a> {
     /// [`Scene::anims`] and [`Scene::movers`] indexed by node ([`by_node`]).
     anims: Vec<(u32, usize)>,
     movers: Vec<(u32, usize)>,
+    /// Non-empty [`Scene::highlights`] sorted by node id for O(log M) lookup.
+    highlights: Vec<(u32, usize)>,
 }
 
 /// A node's own transition, as its quads carry it.
@@ -1641,10 +1674,22 @@ impl Painter<'_, '_> {
         let fg_from = if hint.is_some() { None } else { self.own.and_then(|o| o.fg_from) };
         let scale = self.scene.scale;
         let editing = self.scene.editing.filter(|e| e.node == ix);
+        let hl_range = if self.highlights.is_empty() {
+            0..0
+        } else {
+            let start = self.highlights.partition_point(|(n, _)| *n < ix.raw());
+            let mut end = start;
+            while self.highlights.get(end).is_some_and(|(n, _)| *n == ix.raw()) {
+                end += 1;
+            }
+            start..end
+        };
+        let has_highlights = !hl_range.is_empty();
         // The quads of last frame, if this node did not change and paints
         // under the same key: pushed as they were, or moved by the whole
-        // pixels its box moved by. A node mid-transition or being edited
-        // is built afresh: its quads carry more than the key says.
+        // pixels its box moved by. A node mid-transition, being edited, or
+        // carrying highlights is built afresh: its quads carry more than the
+        // key says.
         let dev = self.device(rect);
         #[expect(clippy::cast_possible_truncation, reason = "device pixels, already rounded")]
         let key = TextKey {
@@ -1656,7 +1701,7 @@ impl Painter<'_, '_> {
             scale: scale.to_bits(),
             atlas: self.scene.atlas.generation(),
         };
-        let retainable = self.own.is_none() && editing.is_none();
+        let retainable = self.own.is_none() && editing.is_none() && !has_highlights;
         if retainable && node.dirty & (eui_tree::dirty::SELF | eui_tree::dirty::PAINT) == 0 {
             if let Some(quads) = self.scene.cache.take(ix, &key) {
                 for &q in &quads {
@@ -1683,6 +1728,44 @@ impl Painter<'_, '_> {
         let centred = self.scene.session.node(ix).is_some_and(|n| n.kind == NodeKind::Input) && inner_h > shaped.metrics.height;
         let origin_y = rect.y + style.border.t + style.padding.t + if centred { ((inner_h - shaped.metrics.height) / 2.0).round() } else { 0.0 };
         let (above, below) = (style.font.size * 0.9, style.font.size * 0.25);
+        if has_highlights {
+            for pos in hl_range {
+                let Some(&(_, hi)) = self.highlights.get(pos) else { continue };
+                let Some(&h) = self.scene.highlights.get(hi) else { continue };
+                let mut fill = match h.kind {
+                    HighlightKind::Selection => {
+                        let mut c = linear(self.scene.theme.color(Role::AccentBase));
+                        c[3] *= 0.3;
+                        c
+                    }
+                    HighlightKind::FindMatch => {
+                        let mut c = linear(self.scene.theme.color(Role::WarningBase));
+                        c[3] *= 0.3;
+                        c
+                    }
+                    HighlightKind::FindCurrent => {
+                        let mut c = linear(self.scene.theme.color(Role::WarningBase));
+                        c[3] *= 0.65;
+                        c
+                    }
+                };
+                fill[3] = fill[3].clamp(0.0, 1.0);
+                let mut lines: Vec<(f32, f32, f32)> = Vec::new();
+                for g in shaped.glyphs.iter().filter(|g| g.start >= h.start && g.start < h.end) {
+                    match lines.iter_mut().find(|l| l.0 == g.y) {
+                        Some(l) => {
+                            l.1 = l.1.min(g.x);
+                            l.2 = l.2.max(g.x + g.w);
+                        }
+                        None => lines.push((g.y, g.x, g.x + g.w)),
+                    }
+                }
+                for (y, x0, x1) in lines {
+                    let r = self.device(Rect::new(origin_x + x0, origin_y + y - above, x1 - x0, above + below));
+                    self.push(Quad { rect: r, params: [0.0, 0.0, 0.0, opacity], fill, stroke: [0.0; 4], uv: [0.0; 4], extra: [0.0; 4], spin: [0.0; 4], ..Quad::default() });
+                }
+            }
+        }
         if let Some(e) = editing {
             // Spec 03 §3: the selection in accent.base at 30 %, one rect per
             // line; then the caret in the text colour, one device px wide.

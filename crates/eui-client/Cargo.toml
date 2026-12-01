@@ -21,14 +21,15 @@ eui-text = { path = "../eui-text", version = "0.11.0" }
 eui-render = { path = "../eui-render", version = "0.11.0" }
 # The shader verifier. Linked here so the parse that meets a module a server
 # chose happens in the confined worker (08 §10), beside the image decoders,
-# and not in the window beside TLS.
-eui-shader = { path = "../eui-shader", version = "0.11.0" }
+# and not in the window beside TLS. Optional via the `scene` feature.
+eui-shader = { path = "../eui-shader", version = "0.11.0", optional = true }
 eui-vm = { path = "../eui-vm", version = "0.11.0" }
-eui-audio = { path = "../eui-audio", version = "0.11.0" }
-eui-video = { path = "../eui-video", version = "0.11.0" }
+eui-audio = { path = "../eui-audio", version = "0.11.0", optional = true }
+eui-video = { path = "../eui-video", version = "0.11.0", optional = true }
 # The engraver a `score` is laid out with (spec 03 §1.4): the catalogue's
 # `score()`, ported, so the client and a server that falls back draw alike.
-eui-score = { path = "../eui-score", version = "0.11.0" }
+# Optional via the `score` feature.
+eui-score = { path = "../eui-score", version = "0.11.0", optional = true }
 winit = "0.30"
 wgpu = "30"
 # Reinterpreting a validated mesh as bytes across the worker pipe, and back.
@@ -62,7 +63,7 @@ notify = { version = "7", default-features = false, features = ["macos_kqueue"] 
 # Sound. The Android backend is `oboe`, which cpal picks for that target on
 # its own; the audio device belongs to the window, like the GPU, and the
 # worker cannot open one and must not (08 §10).
-cpal = "0.15"
+cpal = { version = "0.15", optional = true }
 
 # Three parts that are a platform as much as a feature. Each rests on a
 # crate with nothing behind it on a phone — no `rfd` backend for the Android
@@ -89,7 +90,7 @@ rfd = { version = "0.17.2", optional = true }
 # The person's MIDI instruments (06 §1.4): the ALSA sequencer on Linux,
 # CoreMIDI on macOS, Windows MM. Opened only while a node asks for them and
 # the `midi` capability was granted.
-midir = "0.10"
+midir = { version = "0.10", optional = true }
 # `eui package android|ios`: an application's own phone package, assembled
 # from the release's client package. A desktop's job, so a desktop's crate.
 eui-package = { path = "../eui-package", version = "0.11.0" }
@@ -145,7 +146,7 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 android-activity = "0.6"
 
 [features]
-default = ["a11y", "clipboard", "files", "jpeg", "webp"]
+default = ["a11y", "clipboard", "files", "jpeg", "webp", "score", "scene", "audio", "midi", "video"]
 a11y = ["dep:accesskit", "dep:accesskit_winit"]
 clipboard = ["dep:arboard"]
 # The two other pictures the web has. PNG is always decoded; these are
@@ -153,6 +154,14 @@ clipboard = ["dep:arboard"]
 jpeg = ["dep:zune-jpeg"]
 webp = ["dep:image-webp"]
 files = ["dep:rfd"]
+# Optional heavy subsystems so a minimal client (`--no-default-features`) can
+# omit crates it does not need while full desktop builds keep every capability
+# enabled by default.
+score = ["dep:eui-score"]
+scene = ["dep:eui-shader"]
+audio = ["dep:eui-audio", "dep:cpal"]
+midi = ["audio", "dep:midir"]
+video = ["dep:eui-video"]
 
 [dev-dependencies]
 eui-render = { path = "../eui-render", version = "0.11.0" }

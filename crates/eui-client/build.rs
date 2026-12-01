@@ -96,7 +96,7 @@ fn platform_parts() {
     // service — the ALSA sequencer, CoreMIDI, Windows MM — which a phone
     // does not offer this process and a page reaches through Web MIDI.
     println!("cargo:rustc-check-cfg=cfg(has_midi_in)");
-    if !phone && !page {
+    if !phone && !page && std::env::var_os("CARGO_FEATURE_MIDI").is_some() {
         println!("cargo:rustc-cfg=has_midi_in");
     }
     // One process for every window rather than for every launch: a Unix
@@ -107,6 +107,11 @@ fn platform_parts() {
     if !phone && !page && std::env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default().split(',').any(|f| f == "unix") {
         println!("cargo:rustc-cfg=has_instance");
     }
+    // Sound output device (03 §7): a desktop or phone built with `audio`.
+    println!("cargo:rustc-check-cfg=cfg(has_audio)");
+    if !page && std::env::var_os("CARGO_FEATURE_AUDIO").is_some() {
+        println!("cargo:rustc-cfg=has_audio");
+    }
     // The socket and the two devices this process opens for itself. A page
     // is handed a WebSocket that has already done its TLS, and an audio
     // graph it may not write samples into; neither is a thing to ask the
@@ -115,7 +120,7 @@ fn platform_parts() {
     // place to remember it. A page has neither — no `ring`, and no store
     // but the one the tab can clear — so the check is not compiled and the
     // session says `Unverified` rather than implying a pin it never made.
-    for cfg in ["has_native_net", "has_audio", "has_desktop_theme", "has_pins"] {
+    for cfg in ["has_native_net", "has_desktop_theme", "has_pins"] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         if !page {
             println!("cargo:rustc-cfg={cfg}");

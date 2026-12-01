@@ -24,6 +24,24 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- **Selecting and copying text on all `text` nodes (spec 03 §3.6).** Dragging
+  across any `text` node (single- or multi-node in document order),
+  double-clicking a word on plain text, or pressing `Ctrl+A` selects text
+  client-side and `Ctrl+C` copies it to the clipboard with zero wire traffic.
+- **Find in page (spec 03 §3.7).** `Ctrl+F` (`⌘+F` on macOS) opens a live
+  client-side find bar in the chrome (`Enter` / `F3` next, `Shift+Enter` /
+  `Shift+F3` previous, `Escape` close), highlighting matches in `warning.base`
+  via `eui_render::TextHighlight` and scrolling off-screen matches into view.
+- **Optional Cargo features on `eui-client`** for heavy subsystems: `score`,
+  `scene`, `audio`, `midi` and `video` (all on by default; `--no-default-features`
+  builds a minimal client without those crates). `caps::SCENE` and `caps::MIDI`
+  are withheld automatically in builds or targets lacking those subsystems
+  (including mobile and web targets for MIDI).
+- **Cross-language protocol 11 wire vectors** (`spec/vectors/protocol-11.json`,
+  verified by `crates/eui-proto/tests/cross_lang_vectors.rs`) and protocol 11
+  ports across the six server SDKs (`clients/eui-{ruby,python,php,node,go,rust}`).
+- Split `eui-client`'s `driver.rs`, `app.rs` and `worker.rs` into thematic
+  submodules under `driver/`, `app/` and `worker/` with no public API changes.
 - `eui-score-server`: the score engraver as a WebAssembly module with a
   JSON door (`eui_abi`, `eui_alloc`, `eui_call`, `eui_free`; ABI 1), for a
   Soli server to run from the application (`soli.toml`, `[eui]

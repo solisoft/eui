@@ -642,3 +642,6 @@ jobs:
       # dead code on the other two, and clippy is what says so.
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run clippy (minimal eui-client without optional subsystems)
+        run: cargo clippy -p eui-client --lib --bins --no-default-features -- -D warnings

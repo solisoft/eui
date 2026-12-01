@@ -145,6 +145,7 @@ pub mod sandbox;
 /// The evdev scancode behind a winit physical key: what the window's own
 /// keyboard state is asked about.
 pub mod scancode;
+#[cfg(feature = "score")]
 pub mod score;
 #[cfg(has_native_net)]
 pub mod transport;

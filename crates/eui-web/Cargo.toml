@@ -23,7 +23,7 @@ crate-type = ["cdylib", "rlib"]
 # the module and 10 §1 counts them, but a gallery without JPEG is not a
 # gallery.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-eui-client = { path = "../eui-client", version = "0.11.0", default-features = false, features = ["jpeg", "webp"] }
+eui-client = { path = "../eui-client", version = "0.11.0", default-features = false, features = ["jpeg", "webp", "score", "scene", "audio", "video"] }
 eui-proto = { path = "../eui-proto", version = "0.11.0" }
 # For the bisecting probes only; see `probe_text`.
 eui-text = { path = "../eui-text", version = "0.11.0" }

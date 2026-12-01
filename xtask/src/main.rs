@@ -180,6 +180,7 @@ fn bench() -> Vec<Row> {
                 glides: &[],
                 cache: &mut cache,
                 editing: None,
+                highlights: &[],
                 now: 0.0,
                 scrollbar_hot: None,
                 scrollbars: &[],

@@ -64,6 +64,7 @@ fn draw_ungranted(fx: &mut Fx, w: u32, h: u32) -> DrawList {
         glides: &[],
         cache: &mut PaintCache::new(),
         editing: None,
+        highlights: &[],
         now: 0.0,
         scenes_allowed: false,
         scores: &[],
@@ -90,6 +91,7 @@ fn draw_bars(fx: &mut Fx, w: u32, h: u32, scale: f32, bars: &[(eui_tree::NodeIx,
         glides: &[],
         cache: &mut PaintCache::new(),
         editing: None,
+        highlights: &[],
         now: 0.0,
         scenes_allowed: true,
         scores: &[],
@@ -932,6 +934,7 @@ fn a_transition_paints_both_ends_and_the_clock() {
             glides: &[],
             cache: &mut PaintCache::new(),
             editing: None,
+            highlights: &[],
             now: 0.0,
             scenes_allowed: true,
             scores: &[],
@@ -1312,6 +1315,7 @@ fn retained_glyph_quads_are_replayed_until_the_node_changes() {
             glides: &[],
             cache,
             editing: None,
+            highlights: &[],
             now: 0.0,
             scenes_allowed: true,
             scores: &[],
@@ -1440,6 +1444,7 @@ fn an_edited_field_paints_its_selection_and_caret_and_clips_scrolled_text() {
         glides: &[],
         cache: &mut PaintCache::new(),
         editing,
+        highlights: &[],
         now: 0.0,
         scenes_allowed: true,
         scores: &[],
@@ -1547,6 +1552,7 @@ fn a_focused_empty_field_puts_its_caret_where_it_would_without_a_hint() {
             glides: &[],
             cache: &mut PaintCache::new(),
             editing: Some(Editing { node: ix, start: 0, end: 0, caret: 0, scroll_x: 0.0, caret_on: true }),
+            highlights: &[],
             now: 0.0,
             scenes_allowed: true,
             scores: &[],
@@ -1601,6 +1607,7 @@ fn a_centred_fields_caret_sits_in_the_middle_not_on_the_left() {
         glides: &[],
         cache: &mut PaintCache::new(),
         editing: Some(Editing { node: ix, start: 0, end: 0, caret: 0, scroll_x: 0.0, caret_on: true }),
+        highlights: &[],
         now: 0.0,
         scenes_allowed: true,
         scores: &[],
@@ -1672,6 +1679,7 @@ fn a_tall_field_centres_its_text_and_caret() {
             glides: &[],
             cache: &mut PaintCache::new(),
             editing,
+            highlights: &[],
             now: 0.0,
             scenes_allowed: true,
             scores: &[],
@@ -1791,6 +1799,7 @@ fn a_spinning_node_paints_the_same_list_whatever_the_clock() {
             glides: &[],
             cache: &mut PaintCache::new(),
             editing: None,
+            highlights: &[],
             now,
             scenes_allowed: true,
             scores: &[],
@@ -2705,4 +2714,58 @@ fn bounce_lifts_a_quarter_of_the_height_and_lands_at_the_half() {
     // Painting only: the layout has not moved.
     let bar = fx.session.lookup(2).unwrap();
     assert_eq!(fx.layout.rect(bar).unwrap().y, 32.0);
+}
+
+#[test]
+fn text_highlights_paint_selection_and_find_matches() {
+    use eui_render::{HighlightKind, TextHighlight};
+
+    let root = StyleRecord { display: Display::Column, padding: [2; 4], ..Default::default() };
+    let text_style = StyleRecord { fg: ColorRef::role(Role::TextDefault.id()), ..Default::default() };
+    let mut fx = fixture(vec![root, text_style], vec![node(NodeKind::Box, 1, 1, 1), text(2, 2, "alpha beta alpha")], vec![], &[], 320.0, 80.0);
+    let ix = fx.session.lookup(2).unwrap();
+    let highlights = [
+        TextHighlight { node: ix, start: 0, end: 5, kind: HighlightKind::Selection },
+        TextHighlight { node: ix, start: 6, end: 10, kind: HighlightKind::FindMatch },
+        TextHighlight { node: ix, start: 11, end: 16, kind: HighlightKind::FindCurrent },
+    ];
+    let list = paint(&mut Scene {
+        session: &fx.session,
+        layout: &fx.layout,
+        theme: &fx.theme,
+        text: &mut fx.text,
+        atlas: &mut fx.atlas,
+        images: &fx.images,
+        scale: 1.0,
+        size: (320, 80),
+        focus: None,
+        anims: &[],
+        movers: &[],
+        glides: &[],
+        cache: &mut PaintCache::new(),
+        editing: None,
+        highlights: &highlights,
+        now: 0.0,
+        scenes_allowed: true,
+        scores: &[],
+        scrollbar_hot: None,
+        scrollbars: &[],
+    });
+    // Expect three untextured highlight quads with the specified colours & alphas.
+    let accent = eui_render::linear(fx.theme.color(Role::AccentBase));
+    let warn = eui_render::linear(fx.theme.color(Role::WarningBase));
+    let has_fill = |target: [f32; 4], alpha: f32| {
+        list.quads.iter().any(|q| {
+            q.params[2] == 0.0
+                && q.rect[2] > 5.0
+                && q.rect[3] > 5.0
+                && (q.fill[0] - target[0]).abs() < 0.02
+                && (q.fill[1] - target[1]).abs() < 0.02
+                && (q.fill[2] - target[2]).abs() < 0.02
+                && (q.fill[3] - alpha).abs() < 0.02
+        })
+    };
+    assert!(has_fill(accent, 0.3), "expected Selection highlight quad in accent.base @ 30%");
+    assert!(has_fill(warn, 0.3), "expected FindMatch highlight quad in warning.base @ 30%");
+    assert!(has_fill(warn, 0.65), "expected FindCurrent highlight quad in warning.base @ 65%");
 }

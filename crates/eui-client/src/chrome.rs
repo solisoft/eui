@@ -30,6 +30,7 @@ use crate::driver::{Driver, Input};
 /// address bar is a large one.
 const STRIP_H: u16 = 36;
 const ADDR_H: u16 = 44;
+const FIND_H: u16 = 36;
 
 /// What a click on the chrome meant.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +70,12 @@ pub enum Action {
     /// and the tree has to be built again to show it. The chrome cannot do
     /// that itself: a rebuild needs the tabs, which the shell owns.
     Rebuild,
+    /// 03 §3.7: the find-in-page query changed.
+    FindQuery(String),
+    /// 03 §3.7: step to the next (`true`) or previous (`false`) find match.
+    FindStep(bool),
+    /// 03 §3.7: close the find bar and clear highlights.
+    FindClose,
 }
 
 /// How much the origin in the address bar is trusted (08 §1).
@@ -136,6 +143,15 @@ pub struct Chrome {
     actions: HashMap<u32, Action>,
     /// The address bar is in editing rather than display.
     editing: bool,
+    /// 03 §3.7: the find-in-page bar is open below the address row.
+    finding: bool,
+    /// True while the find field holds keyboard focus (clicking the page drops
+    /// this while leaving the bar and its highlights visible).
+    find_focused: bool,
+    /// Current query in the find bar.
+    find_query: String,
+    /// Current match status `(current_1based, total)` shown in the find bar.
+    find_status: (usize, usize),
     /// True while the active tab has no application, so the chrome owns the
     /// whole window and there is no address row.
     blank: bool,
@@ -202,6 +218,15 @@ const BLANK_WHY: u32 = 17;
 /// Which client this is, at the foot of the blank page: `eui --version`'s
 /// line, so whoever is asked can read it off.
 const BLANK_VERSION: u32 = 30;
+const FIND_BAR: u32 = 31;
+const FIND_INPUT: u32 = 32;
+const FIND_COUNT: u32 = 33;
+const FIND_PREV: u32 = 34;
+const FIND_PREV_TEXT: u32 = 35;
+const FIND_NEXT: u32 = 36;
+const FIND_NEXT_TEXT: u32 = 37;
+const FIND_CLOSE: u32 = 38;
+const FIND_CLOSE_TEXT: u32 = 39;
 /// The recent list on the blank page. Eight ids to a row, of which five are
 /// used: the row, its sigil box, the letter in it, the name and the host. A
 /// stride that only just fits is a collision waiting for the next label —
@@ -225,6 +250,10 @@ impl Chrome {
             driver: Driver::new(w, h, scale, 0),
             actions: HashMap::new(),
             editing: false,
+            finding: false,
+            find_focused: false,
+            find_query: String::new(),
+            find_status: (0, 0),
             blank: true,
             recents: Vec::new(),
             picked: None,
@@ -242,7 +271,7 @@ impl Chrome {
         if self.blank {
             f32::INFINITY
         } else {
-            f32::from(STRIP_H) + f32::from(ADDR_H)
+            f32::from(STRIP_H) + f32::from(ADDR_H) + if self.finding { f32::from(FIND_H) } else { 0.0 }
         }
     }
 
@@ -316,6 +345,18 @@ impl Chrome {
         if let Some(out) = self.walk_recents(&i) {
             return out;
         }
+        // 03 §3.7: while the find field (and not the address bar) has focus,
+        // Escape closes find and Enter / Shift+Enter step matches.
+        if self.finding && self.find_focused && !self.editing && !self.blank {
+            if let Input::Key { key, modifiers, down: true } = &i {
+                if key == "Escape" {
+                    return vec![Action::FindClose];
+                }
+                if key == "Enter" {
+                    return vec![Action::FindStep(modifiers & 1 == 0)];
+                }
+            }
+        }
         // Spelling an address is no longer choosing from a list. The key
         // still goes to the field — it is a character, and the field is what
         // it is for — so the highlight is dropped here and the page is drawn
@@ -325,10 +366,28 @@ impl Chrome {
             self.picked = None;
             self.keep_address = true;
         }
+        let clicked = matches!(i, Input::PointerDown(0));
         let frames = self.driver.input(i);
+        // Clicking the find input while the bar was unfocused restores keyboard
+        // focus to the find bar.
+        if clicked && self.finding && !self.blank {
+            if let Some(ix) = self.driver.session().lookup(FIND_INPUT) {
+                if self.driver.focused() == Some(ix) {
+                    self.find_focused = true;
+                    self.editing = false;
+                }
+            }
+        }
         let mut out = Vec::new();
         if typing {
             out.push(Action::Rebuild);
+        }
+        if self.finding && !self.blank {
+            let now_q = self.find_text();
+            if now_q != self.find_query {
+                self.find_query = now_q.clone();
+                out.push(Action::FindQuery(now_q));
+            }
         }
         for f in frames {
             let Frame::Event(e) = f else { continue };
@@ -360,6 +419,10 @@ impl Chrome {
     /// of the tree the driver is showing.
     fn address_text(&self) -> String {
         self.driver.session().lookup(BLANK_FIELD).and_then(|ix| self.driver.session().text_of(ix)).unwrap_or_default().to_owned()
+    }
+
+    fn find_text(&self) -> String {
+        self.driver.session().lookup(FIND_INPUT).and_then(|ix| self.driver.session().text_of(ix)).unwrap_or_default().to_owned()
     }
 
     /// The keyboard on the blank page's list of applications, before the
@@ -435,6 +498,7 @@ impl Chrome {
     /// Put the address bar into editing and select what is there.
     pub fn edit_address(&mut self) {
         self.editing = true;
+        self.find_focused = false;
     }
 
     /// Leave the address bar, so the keyboard goes back to the application.
@@ -442,10 +506,63 @@ impl Chrome {
         self.editing = false;
     }
 
-    /// Whether the address bar holds the keyboard: it is being edited, or
-    /// this tab has no application and the page is the chrome's own.
+    /// Whether the address bar itself is being edited.
+    pub fn is_editing_address(&self) -> bool {
+        self.editing && !self.blank
+    }
+
+    /// 03 §3.7: open the find-in-page bar and focus its query field.
+    pub fn open_find(&mut self) {
+        self.editing = false;
+        self.finding = true;
+        self.find_focused = true;
+    }
+
+    /// Drop keyboard focus from the find field without closing the bar, so
+    /// clicking the page lets the person type into page fields or copy text
+    /// while match highlights remain visible.
+    pub fn leave_find_focus(&mut self) {
+        self.find_focused = false;
+    }
+
+    /// 03 §3.7: close the find-in-page bar.
+    pub fn close_find(&mut self) {
+        self.finding = false;
+        self.find_focused = false;
+        self.find_query.clear();
+        self.find_status = (0, 0);
+    }
+
+    /// Whether the find-in-page bar is open.
+    pub fn is_finding(&self) -> bool {
+        self.finding && !self.blank
+    }
+
+    /// Whether the find-in-page input currently holds keyboard focus.
+    pub fn is_find_focused(&self) -> bool {
+        self.finding && self.find_focused && !self.blank
+    }
+
+    /// Update the match counter in the find bar in place, without rebuilding
+    /// the tree or disturbing the caret in the find field.
+    pub fn set_find_status(&mut self, current: usize, total: usize) {
+        let label = if self.find_query.is_empty() { String::new() } else { format!("{current} / {total}") };
+        let prev_label = self.driver.session().lookup(FIND_COUNT).and_then(|ix| self.driver.session().text_of(ix)).unwrap_or("");
+        if self.find_status == (current, total) && prev_label == label {
+            return;
+        }
+        self.find_status = (current, total);
+        if !self.finding || self.blank {
+            return;
+        }
+        self.seq += 1;
+        let _ = self.driver.handle_frame(Frame::Batch(Batch { seq: self.seq, ops: vec![Op::SetText { node: FIND_COUNT, text: TextRef::Inline(label) }] }));
+    }
+
+    /// Whether the address bar or focused find bar holds the keyboard, or this
+    /// tab has no application and the page is the chrome's own.
     pub fn holds_keys(&self) -> bool {
-        self.blank || self.editing
+        self.blank || self.editing || (self.finding && self.find_focused)
     }
 
     /// Rebuild the tree for this set of tabs.
@@ -648,7 +765,19 @@ impl Chrome {
         // graft reports where it happens: the extra node is taken for a
         // sibling of the root, and the *next* mount then finds its id
         // already in the tree.
-        b.open(NodeKind::Box, ROOT, s_root, if self.blank { 2 } else { 3 });
+        let finding = self.finding && !self.blank;
+        b.open(
+            NodeKind::Box,
+            ROOT,
+            s_root,
+            if self.blank {
+                2
+            } else if finding {
+                4
+            } else {
+                3
+            },
+        );
 
         // -- strip: one node per tab, then the new-tab button
         b.open(NodeKind::Box, STRIP, s_strip, tab_count as u32 + 1);
@@ -850,6 +979,37 @@ impl Chrome {
         // strip and the row are the height they are.
         let s_hole = b.style(StyleRecord { grow: 1, ..Default::default() });
 
+        // Find bar styles (03 §3.7), defined unconditionally so opening the
+        // bar on a later rebuild never references undefined style ids.
+        let s_find_bar = b.style(StyleRecord {
+            display: Display::Row,
+            align_items: AlignItems::Center,
+            gap: 2,
+            height: Dim::Px(FIND_H),
+            padding: [0, 3, 0, 3],
+            bg: surface,
+            border_width: [0, 0, 1, 0],
+            border_color: role(Role::BorderSubtle.id()),
+            ..Default::default()
+        });
+        let s_find_input = b.style(StyleRecord {
+            grow: 1,
+            shrink: 1,
+            basis: Dim::Px(180),
+            max_width: Dim::Px(320),
+            height: Dim::Px(26),
+            padding: [0, 2, 0, 2],
+            radius: 2,
+            bg: sunken,
+            border_width: [1; 4],
+            border_color: role(Role::FocusRing.id()),
+            fg: text,
+            font_size: 1,
+            cursor: eui_proto::Cursor::Text,
+            ..Default::default()
+        });
+        let s_find_count = b.style(StyleRecord { font_size: 0, font_family: eui_proto::FontFamily::Mono, fg: muted, min_width: Dim::Px(48), text_align: TextAlign::Center, ..Default::default() });
+
         if self.blank {
             let shown = self.recents.len().min(crate::recent::KEEP);
             let why = self.trouble.as_deref().unwrap_or("");
@@ -1010,6 +1170,27 @@ impl Chrome {
             b.close();
             b.close();
 
+            if finding {
+                b.open(NodeKind::Box, FIND_BAR, s_find_bar, 5);
+                b.change();
+                b.text_node(NodeKind::Input, FIND_INPUT, s_find_input, Some(&self.find_query));
+                let count = if self.find_query.is_empty() { String::new() } else { format!("{} / {}", self.find_status.0, self.find_status.1) };
+                b.text(FIND_COUNT, s_find_count, &count);
+                for (id, tid, glyph, act) in [
+                    (FIND_PREV, FIND_PREV_TEXT, "\u{2191}", Action::FindStep(false)),
+                    (FIND_NEXT, FIND_NEXT_TEXT, "\u{2193}", Action::FindStep(true)),
+                    (FIND_CLOSE, FIND_CLOSE_TEXT, "\u{00d7}", Action::FindClose),
+                ] {
+                    self.actions.insert(id, act.clone());
+                    self.actions.insert(tid, act);
+                    b.click();
+                    b.open(NodeKind::Box, id, s_reload, 1);
+                    b.text(tid, s_reload_text, glyph);
+                    b.close();
+                }
+                b.close();
+            }
+
             b.node(NodeKind::Spacer, CONTENT, s_hole, 0);
         }
         b.close();
@@ -1025,6 +1206,8 @@ impl Chrome {
         // Focus is by node id, and the driver works in tree indices.
         let want = if editing {
             Some(INPUT)
+        } else if finding && self.find_focused {
+            Some(FIND_INPUT)
         } else if self.blank {
             // A new tab exists to be typed into, so the first keystroke is
             // already part of an address.
@@ -1217,5 +1400,77 @@ impl Builder {
         ops.insert(1, Op::DefAtom { id: ATOM_NAME, value: "name".into() });
         ops.push(Op::Mount(self.tree));
         ops
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_tab() -> TabView<'static> {
+        TabView {
+            title: "demo",
+            origin: "https://example.test",
+            path: "/_eui/session/demo",
+            trust: Some(Trust::Pinned),
+            can_back: false,
+            can_forward: false,
+            link: None,
+            grants: None,
+            installed: None,
+        }
+    }
+
+    #[test]
+    fn chrome_find_bar_focus_and_address_bar_coexist() {
+        let mut c = Chrome::new(800.0, 600.0, 1.0);
+        let tabs = [sample_tab()];
+        // First build with find closed (defines style catalogue once).
+        c.rebuild(&tabs, 0);
+        let _ = c.paint(800, 600);
+        let top_closed = c.content_top();
+        assert!(!c.is_finding());
+        assert!(!c.holds_keys());
+
+        // Open find bar: styles must already be in the catalogue, so FIND_INPUT mounts cleanly.
+        c.open_find();
+        c.rebuild(&tabs, 0);
+        let _ = c.paint(800, 600);
+        assert!(c.is_finding());
+        assert!(c.holds_keys());
+        assert!(c.content_top() > top_closed);
+        assert!(c.driver.session().lookup(FIND_INPUT).is_some(), "find input must mount on rebuild");
+
+        // Typing into find emits FindQuery; Enter / Shift+Enter step; Escape closes.
+        let acts = c.input(Input::Text("abc".into()));
+        assert!(acts.contains(&Action::FindQuery("abc".into())), "expected FindQuery, got {acts:?}");
+        // Clearing a zero-match query must clear the "0 / 0" counter label even though status stays (0, 0).
+        c.set_find_status(0, 0);
+        assert_eq!(c.driver.session().lookup(FIND_COUNT).and_then(|ix| c.driver.session().text_of(ix)), Some("0 / 0"));
+        assert_eq!(c.input(Input::Key { key: "Enter".into(), modifiers: 0, down: true }), vec![Action::FindStep(true)]);
+        assert_eq!(c.input(Input::Key { key: "Enter".into(), modifiers: 1, down: true }), vec![Action::FindStep(false)]);
+        assert_eq!(c.input(Input::Key { key: "Escape".into(), modifiers: 0, down: true }), vec![Action::FindClose]);
+
+        // Unfocusing find (clicking the page) keeps the bar visible without stealing keys.
+        c.leave_find_focus();
+        assert!(c.is_finding());
+        assert!(!c.is_find_focused());
+        assert!(!c.holds_keys());
+
+        // Opening the address bar while find is open gives Enter/Escape to the address bar, not find.
+        c.edit_address();
+        c.rebuild(&tabs, 0);
+        let _ = c.paint(800, 600);
+        assert!(c.is_editing_address());
+        assert!(c.is_finding());
+        assert!(c.holds_keys());
+        let enter_acts = c.input(Input::Key { key: "Enter".into(), modifiers: 0, down: true });
+        assert!(!enter_acts.contains(&Action::FindStep(true)), "Enter in address bar must not step find: {enter_acts:?}");
+        let esc_acts = c.input(Input::Key { key: "Escape".into(), modifiers: 0, down: true });
+        assert!(!esc_acts.contains(&Action::FindClose), "Escape in address bar must not close find: {esc_acts:?}");
+
+        c.close_find();
+        c.rebuild(&tabs, 0);
+        assert!(!c.is_finding());
     }
 }

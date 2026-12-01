@@ -118,10 +118,13 @@ pub(crate) enum Work {
     /// A picture, shrunk to what the sheet takes.
     Image,
     /// A sound, under what is left of the session's room for sounds.
+    #[cfg(feature = "audio")]
     Sound { max: usize },
     /// A moving picture, under what is left of the room for pictures.
+    #[cfg(feature = "video")]
     Movie { max: usize },
     /// A SoundFont bank: its parts, concatenated (03 §7).
+    #[cfg(feature = "audio")]
     Bank,
 }
 
@@ -131,8 +134,11 @@ impl Work {
     fn kind(self) -> u8 {
         match self {
             Self::Image => 0,
+            #[cfg(feature = "audio")]
             Self::Sound { .. } => 1,
+            #[cfg(feature = "video")]
             Self::Movie { .. } => 2,
+            #[cfg(feature = "audio")]
             Self::Bank => 3,
         }
     }
@@ -142,12 +148,20 @@ impl Work {
 #[derive(Debug)]
 pub(crate) enum Done {
     Image(Result<Decoded, AssetError>),
+    #[cfg(feature = "audio")]
     Sound(Result<eui_audio::Sound, String>),
+    #[cfg(feature = "video")]
     Movie(Result<eui_video::Movie, String>),
+    #[cfg(feature = "audio")]
     Bank(Result<eui_audio::midi::Bank, String>),
 }
 
-fn run(bytes: &[u8], work: Work, bank: Option<&eui_audio::midi::Bank>) -> Done {
+#[cfg(feature = "audio")]
+type BankRef<'a> = Option<&'a eui_audio::midi::Bank>;
+#[cfg(not(feature = "audio"))]
+type BankRef<'a> = Option<&'a ()>;
+
+fn run(bytes: &[u8], work: Work, #[allow(unused_variables)] bank: BankRef<'_>) -> Done {
     // A decoder that panics on bytes a server chose must not take a pool
     // thread with it: the result would never come back, and the hash would
     // be "decoding" for the rest of the session. (A release build aborts on
@@ -158,15 +172,22 @@ fn run(bytes: &[u8], work: Work, bank: Option<&eui_audio::midi::Bank>) -> Done {
         Work::Image => Done::Image(crate::assets::prepare_image(bytes)),
         // A MIDI file is played with the node's bank when it has one; the
         // decoder alone knows only the client's own voices.
+        #[cfg(feature = "audio")]
         Work::Sound { max } if bank.is_some() && eui_audio::midi::is_midi(bytes) => Done::Sound(eui_audio::midi::render(bytes, bank, max.min(eui_audio::MAX_BYTES)).map_err(|e| e.to_string())),
+        #[cfg(feature = "audio")]
         Work::Sound { max } => Done::Sound(eui_audio::decode_within(bytes, None, max).map_err(|e| e.to_string())),
+        #[cfg(feature = "video")]
         Work::Movie { max } => Done::Movie(eui_video::decode_within(bytes, None, max).map_err(|e| e.to_string())),
+        #[cfg(feature = "audio")]
         Work::Bank => Done::Bank(eui_audio::midi::load_bank(bytes).map_err(|e| e.to_string())),
     }));
     caught.unwrap_or_else(|_| match work {
         Work::Image => Done::Image(Err(AssetError::Decode("the decoder panicked".into()))),
+        #[cfg(feature = "audio")]
         Work::Sound { .. } => Done::Sound(Err("the decoder panicked".into())),
+        #[cfg(feature = "video")]
         Work::Movie { .. } => Done::Movie(Err("the decoder panicked".into())),
+        #[cfg(feature = "audio")]
         Work::Bank => Done::Bank(Err("the decoder panicked".into())),
     })
 }
@@ -194,6 +215,7 @@ impl Decoder {
     }
 
     /// True while `hash` is being decoded as `work`'s kind.
+    #[cfg(any(feature = "audio", feature = "video"))]
     pub(crate) fn decoding(&self, hash: &Hash, work: Work) -> bool {
         self.in_flight.contains(&(*hash, work.kind()))
     }
@@ -201,12 +223,20 @@ impl Decoder {
     /// Hand `bytes` over to be decoded. Nothing happens if the same hash is
     /// already being decoded the same way.
     pub(crate) fn submit(&mut self, hash: Hash, bytes: Arc<Vec<u8>>, work: Work) {
+        #[cfg(feature = "audio")]
         self.submit_with(hash, bytes, work, None);
+        #[cfg(not(feature = "audio"))]
+        self.submit_inner(hash, bytes, work, None);
     }
 
     /// [`Self::submit`], a MIDI sound to be played with `bank`'s
     /// instruments. `hash` then names the pair, not the file alone.
+    #[cfg(feature = "audio")]
     pub(crate) fn submit_with(&mut self, hash: Hash, bytes: Arc<Vec<u8>>, work: Work, bank: Option<Arc<eui_audio::midi::Bank>>) {
+        self.submit_inner(hash, bytes, work, bank);
+    }
+
+    fn submit_inner(&mut self, hash: Hash, bytes: Arc<Vec<u8>>, work: Work, #[cfg(feature = "audio")] bank: Option<Arc<eui_audio::midi::Bank>>, #[cfg(not(feature = "audio"))] bank: Option<Arc<()>>) {
         let kind = work.kind();
         if !self.in_flight.insert((hash, kind)) {
             return;
