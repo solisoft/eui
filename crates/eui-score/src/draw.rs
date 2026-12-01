@@ -1046,7 +1046,7 @@ fn draw_line(paths: &mut Vec<Path>, bars: &[Bar], line: &Line, top: f64, sp: f64
             }
             let kind = bar.drawn();
             if !no_bar_line {
-                draw_bar(&mut pen, kind, bar.x1 + barline_width(kind), top, down);
+                draw_bar(&mut pen, kind, bar.x1 + barline_width(kind), top, if bar.lone { down - connect_down } else { down });
             }
             continue;
         }
@@ -1086,7 +1086,7 @@ fn draw_line(paths: &mut Vec<Path>, bars: &[Bar], line: &Line, top: f64, sp: f64
         }
         let kind = bar.drawn();
         if !no_bar_line {
-            draw_bar(&mut pen, kind, bar.x1 + barline_width(kind), top, down);
+            draw_bar(&mut pen, kind, bar.x1 + barline_width(kind), top, if bar.lone { down - connect_down } else { down });
         }
         if bi == 0 {
             if let Some(ox) = bar.open_repeat_x {
@@ -1794,7 +1794,8 @@ fn draw_rest(pen: &mut Pen, ev: &Ev, top: f64) {
         return;
     }
     if ev.whole_bar {
-        pen.glyph("restWhole", ev.x, top + 1.0 + rest_lift(ev));
+        let (name, y) = crate::engrave::bar_rest(ev);
+        pen.glyph(name, ev.x, top + y + rest_lift(ev));
         return;
     }
     let name = rest_name(ev.base);
@@ -1882,7 +1883,7 @@ fn draw_note(pen: &mut Pen, ev: &Ev, top: f64) {
             ArpStyle::Paren => draw_arp_paren(pen, x, top + y_of(hi) - 0.5, top + y_of(lo) + 0.5),
         }
     }
-    if ev.base == 1 {
+    if ev.base <= 1 {
         if ev.tremolo > 0 {
             draw_tremolo(pen, ev, top, ev.x + hw / 2.0, top + y_of(if ev.up { hi } else { lo }), ev.up);
         }
@@ -2302,10 +2303,10 @@ pub(crate) fn tremolo_reach(ev: &Ev) -> Option<f64> {
 fn draw_tremolo(pen: &mut Pen, ev: &Ev, top: f64, x: f64, y: f64, up: bool) {
     let _ = top;
     let n = tremolo_strokes(ev);
-    let (w, rise) = (if ev.base == 1 { 1.4 } else { 1.1 }, TREMOLO_RISE);
+    let (w, rise) = (if ev.base <= 1 { 1.4 } else { 1.1 }, TREMOLO_RISE);
     let step = RULE.beam_step;
     let height = (n - 1) as f64 * step;
-    let first = if ev.base == 1 {
+    let first = if ev.base <= 1 {
         if up {
             y - TREMOLO_OFF_HEAD - height
         } else {
@@ -2462,7 +2463,7 @@ fn draw_grace_group(pen: &mut Pen, ev: &Ev, graces: &[Ev], dx: f64, top: f64) {
                 pen.outline(&a.fill, x - a.advance * k - 0.15, y, k);
             }
         }
-        if g.base == 1 {
+        if g.base <= 1 {
             continue;
         }
         let head = glyph(hname);

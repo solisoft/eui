@@ -1113,7 +1113,7 @@ fn slur(lines: &mut [Line], bars: &[Bar], notes: &[At], ends: (At, At), kind: Cu
     // over them, as LilyPond's does (`TupletNumber.avoid-slur` is `inside`)
     // — a sextuplet's 6 was struck through (score #1060).
     let mut numbers: Vec<(usize, [f64; 4])> = Vec::new();
-    let tupled = ups.iter().any(|ev| ev.tuplet.is_some() || ev.tuplet_outer.is_some());
+    let tupled = ups.iter().any(|ev| ev.tuplet.is_some() || ev.tuplet_outer.is_some() || ev.tuplet_outmost.is_some());
     for sys in (f.sys..=l.sys).filter(|_| tupled) {
         let Some(line) = lines.get(sys) else { continue };
         for (items, tp) in tuplet_places(bars, line) {
@@ -1692,35 +1692,89 @@ fn tuplets(bars: &[Bar], line: &Line) -> Vec<TupletPlace> {
 /// Each tuplet of a line: the notes and rests it holds, and where its number
 /// and its bracket go.
 fn tuplet_places<'a>(bars: &'a [Bar], line: &Line) -> Vec<(Vec<&'a Ev>, TupletPlace)> {
-    // Each group: its id, its number, whether it holds another, its notes.
-    let mut groups: Vec<(i64, i64, bool, Vec<&Ev>)> = Vec::new();
+    // Each group: its id, its number, how deep it stands (0 its notes' own,
+    // 1 around another, 2 around two), its notes, and whether three nest
+    // there. Where two nest at most, a group stands as its first note has
+    // it, as before; where three do (score #1029), as its deepest note has
+    // it — a tuplet that opens on a note of its own still holds the others.
+    let mut groups: Vec<Group<'_>> = Vec::new();
     for b in line.bars.clone() {
         for ev in &bars[b].items {
-            for (t, outer) in [(ev.tuplet, false), (ev.tuplet_outer, true)] {
+            let three = ev.tuplet_outmost.is_some();
+            for (t, level) in [(ev.tuplet, 0), (ev.tuplet_outer, 1), (ev.tuplet_outmost, 2)] {
                 let Some(t) = t else { continue };
-                match groups.iter_mut().find(|g| g.0 == t.id) {
-                    Some(g) => g.3.push(ev),
-                    None => groups.push((t.id, t.n, outer, vec![ev])),
+                match groups.iter_mut().find(|g| g.id == t.id) {
+                    Some(g) => {
+                        g.deepest = g.deepest.max(level);
+                        g.items.push(ev);
+                        g.three |= three;
+                    }
+                    None => groups.push(Group { id: t.id, n: t.n, first: level, deepest: level, items: vec![ev], three }),
                 }
             }
         }
     }
-    groups
-        .into_iter()
-        .map(|(_, n, outer, items)| {
-            // `\tupletUp`, `\omit TupletNumber`, `\omit TupletBracket`.
-            let look = &items[0].look;
-            let forced = look.dir("TupletBracket").or_else(|| look.dir("TupletNumber")).map(|d| d > 0);
-            let mut tp = tuplet_place(bars, &items, n, outer, forced);
-            if look.omitted("TupletNumber") {
-                tp.label = String::new();
-            }
-            if look.omitted("TupletBracket") {
-                tp.bracket = false;
-            }
-            (items, tp)
-        })
-        .collect()
+    let mut out: Vec<(Vec<&Ev>, TupletPlace)> = Vec::new();
+    // The inner ones first: one holding others stands beyond them.
+    groups.sort_by_key(Group::level);
+    for g in groups {
+        let (deep, n, three, items) = (g.level(), g.n, g.three, g.items);
+        // `\tupletUp`, `\omit TupletNumber`, `\omit TupletBracket`.
+        let look = &items[0].look;
+        let forced = look.dir("TupletBracket").or_else(|| look.dir("TupletNumber")).map(|d| d > 0);
+        let mut tp = tuplet_place(bars, &items, n, deep > 0, forced);
+        if three && deep > 0 {
+            clear_inner(&mut tp, &out);
+        }
+        if look.omitted("TupletNumber") {
+            tp.label = String::new();
+        }
+        if look.omitted("TupletBracket") {
+            tp.bracket = false;
+        }
+        out.push((items, tp));
+    }
+    out
+}
+
+/// A tuplet of a line as [`tuplet_places`] gathers it.
+struct Group<'a> {
+    id: i64,
+    n: i64,
+    /// How deep its first note has it: 0 its own, 1 around another, 2 around two.
+    first: usize,
+    /// … and its deepest note.
+    deepest: usize,
+    items: Vec<&'a Ev>,
+    /// Three tuplets nest in it.
+    three: bool,
+}
+
+impl Group<'_> {
+    fn level(&self) -> usize {
+        if self.three {
+            self.deepest
+        } else {
+            self.first
+        }
+    }
+}
+
+/// A tuplet three deep (score #1029): beyond every bracket and number of
+/// the ones it holds on its side, as far as one stands beyond the other.
+fn clear_inner(tp: &mut TupletPlace, inner: &[(Vec<&Ev>, TupletPlace)]) {
+    let dir = if tp.up { -1.0 } else { 1.0 };
+    let span = (tp.x1 - tp.x0).max(0.01);
+    let mut push: f64 = 0.0;
+    for (_, it) in inner.iter().filter(|(_, it)| it.up == tp.up && it.x0 >= tp.x0 - 0.01 && it.x1 <= tp.x1 + 0.01) {
+        for (x, y) in [(it.x0, it.ya), (it.x1, it.yb)] {
+            let at = tp.ya + (tp.yb - tp.ya) * (x - tp.x0) / span;
+            let need = y + 1.8 * dir;
+            push = if tp.up { push.min(need - at) } else { push.max(need - at) };
+        }
+    }
+    tp.ya += push;
+    tp.yb += push;
 }
 
 fn tuplet_place(bars: &[Bar], items: &[&Ev], n: i64, outer: bool, forced: Option<bool>) -> TupletPlace {
@@ -1826,8 +1880,12 @@ fn item_ink(ev: &Ev) -> (f64, f64) {
         if ev.k != Kind::Rest || ev.spacer {
             return (1.0 + rest_lift(ev), 3.0 + rest_lift(ev));
         }
-        let (name, y, k) =
-            if ev.whole_bar { ("restWhole", 1.0 + rest_lift(ev), 1.0) } else { (crate::engrave::rest_name(ev.base), if ev.base == 1 { 1.0 } else { 2.0 } + rest_lift(ev), crate::engrave::mag(ev)) };
+        let (name, y, k) = if ev.whole_bar {
+            let (name, y) = crate::engrave::bar_rest(ev);
+            (name, y + rest_lift(ev), 1.0)
+        } else {
+            (crate::engrave::rest_name(ev.base), if ev.base == 1 { 1.0 } else { 2.0 } + rest_lift(ev), crate::engrave::mag(ev))
+        };
         let bb = glyph(name).bbox;
         return (y + bb[1] * k, y + bb[3] * k);
     }

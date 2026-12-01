@@ -47,11 +47,12 @@ pub use draw::{Band, FretGrids, HeadRanges, Path, Ranges, WordRanges};
 pub use engrave::Engraved;
 pub use midi::MidiOptions;
 
-/// The ticks in a whole note. 256 × 315: a 1/128 with a dot is a whole
+/// The ticks in a whole note. 256 × 945: a 1/128 with a dot is a whole
 /// number of ticks, and so is any of them in a triplet, a quintuplet, a
-/// sextuplet or a septuplet — or in a triplet inside a triplet. A quarter is
-/// 20160, under the 32768 a MIDI file's division allows.
-pub const WHOLE: i64 = 80640;
+/// sextuplet or a septuplet — or in a triplet inside a triplet inside a
+/// triplet (score #1029). A quarter is 60480; a MIDI file's ticks are a
+/// ninth of these (`midi::MIDI_SCALE`), under the 32768 its division allows.
+pub const WHOLE: i64 = 241920;
 
 /// The thicknesses, LilyPond's defaults at its staff size 20, in staff
 /// spaces.
