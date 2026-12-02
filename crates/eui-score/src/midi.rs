@@ -645,10 +645,16 @@ pub(crate) struct Hold {
     pub breath: i64,
 }
 
-/// Where the fermatas hold, over every staff, in time order: of several
-/// notes under a fermata that end together, the longest is the one held.
+/// Where the fermatas hold, over every staff, in time order:
+/// - Several fermatas starting on the same beat (e.g. a melody dotted quarter
+///   over a sustained dotted-half accompaniment chord, both marked `\fermata`)
+///   are one musical fermata: they hold once, at the shortest note's end, so
+///   the accompaniment sustains through the moving notes without triggering a
+///   second pause at the end of the bar.
+/// - Of several fermatas starting at different beats that end together, the
+///   longest is the one held.
 pub(crate) fn holds(measured: &[Vec<Bar>], opts: &MidiOptions) -> Vec<Hold> {
-    let mut by_end: Vec<(i64, i64, f64)> = Vec::new();
+    let mut by_start: Vec<(i64, i64, f64)> = Vec::new();
     let mut tempi: Vec<(i64, f64)> = Vec::new();
     for bars in measured {
         let mut at = 0;
@@ -661,18 +667,29 @@ pub(crate) fn holds(measured: &[Vec<Bar>], opts: &MidiOptions) -> Vec<Hold> {
                 }
                 let factor = ev.scripts.iter().filter_map(|sc| fermata_factor(&sc.name)).fold(0.0, f64::max);
                 if ev.k == Kind::Note && factor > 0.0 {
+                    let start = at + ev.start;
                     let span = ev.ticks * ev.mm.unwrap_or(1);
-                    let ends = at + ev.start + span;
-                    match by_end.iter_mut().find(|h| h.0 == ends) {
+                    match by_start.iter_mut().find(|h| h.0 == start) {
                         Some(h) => {
-                            h.1 = h.1.max(span);
+                            h.1 = h.1.min(span);
                             h.2 = h.2.max(factor);
                         }
-                        None => by_end.push((ends, span, factor)),
+                        None => by_start.push((start, span, factor)),
                     }
                 }
             }
             at += bar.length * bar.span.unwrap_or(1);
+        }
+    }
+    let mut by_end: Vec<(i64, i64, f64)> = Vec::new();
+    for (start, span, factor) in by_start {
+        let ends = start + span;
+        match by_end.iter_mut().find(|h| h.0 == ends) {
+            Some(h) => {
+                h.1 = h.1.max(span);
+                h.2 = h.2.max(factor);
+            }
+            None => by_end.push((ends, span, factor)),
         }
     }
     by_end.sort_by_key(|h| h.0);

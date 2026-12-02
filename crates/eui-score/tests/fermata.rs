@@ -107,3 +107,27 @@ fn without_a_fermata_nothing_waits() {
     let (q, all) = played(r"{ c''4 d''4 }");
     assert_eq!((all[0].2, all[1].1), (q, q));
 }
+
+#[test]
+fn simultaneous_fermatas_of_different_lengths_hold_once() {
+    // Classic piano notation (e.g. Schumann's Träumerei): melody dotted quarter
+    // with \fermata followed by three eighths, over a sustained dotted-half
+    // chord also marked \fermata on beat 1. Only ONE fermata should be held
+    // (at the dotted quarter's end); the last eighth note flows straight into
+    // the next bar with no second pause.
+    let src = r"\new PianoStaff << \new Staff { \tempo 4 = 60 \time 3/4 a''4.\fermata g''8 f''8 d''8 | c''2. } \new Staff { \clef bass \time 3/4 c2.\fermata | g2. } >>";
+    let (q, all) = played(src);
+    let find = |key: u8| *all.iter().find(|n| n.0 == key).expect("note present");
+    let a = find(81); // a''4.\fermata
+    let d = find(74); // d''8 (last eighth before bar line)
+    let c_next = find(72); // c''2. (downbeat of bar 2)
+    let bass = find(48); // c2.\fermata
+    // Dotted quarter = 3/2 q; held half again = 9/4 q; breath at 60 BPM = 2 q.
+    let hold_off = q * 9 / 4;
+    let after_breath = hold_off + 2 * q;
+    assert_eq!((a.1, a.2), (0, hold_off), "melody dotted quarter held 1.5x");
+    assert_eq!(d.2 - d.1, q / 2, "last eighth note keeps its own eighth duration");
+    assert_eq!(c_next.1, d.2, "no second fermata pause after the last eighth");
+    assert_eq!(c_next.1, after_breath + q * 3 / 2, "three eighths then bar 2 immediately");
+    assert_eq!((bass.1, bass.2), (0, d.2), "bass chord sustains across hold, breath, and eighths");
+}
