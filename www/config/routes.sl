@@ -20,6 +20,10 @@ get("/samples", "home#samples")
 # application under this host so that the origin matches (see the controller).
 get("/demo", "home#demo")
 
+# The score editor, the same way: LilyPond's notation engraved on the server
+# and drawn on the canvas, from the demo application's `score` component.
+get("/demo/score", "home#score_demo")
+
 # The documentation and the specification, served here rather than handed
 # to a file browser on github.com. `:page` is a key into a whitelist in the
 # controller, not a path fragment.

@@ -78,6 +78,20 @@ class HomeController < Controller
     )
   end
 
+  # GET /demo/score — the score editor, running in the page
+  def score_demo
+    render(
+      "home/score_demo",
+      {
+        "title": "EUI demo — a score editor, running in this page",
+        "description": "A music notation editor written as an EUI application: "
+        + "LilyPond's input engraved on the server, drawn on a canvas by the "
+        + "same client as the downloads.",
+        "eui_build": this._eui_build()
+      }
+    )
+  end
+
   # Which build of the browser client is on disk, for the page to stamp on
   # the script URL. `xtask-web` writes the manifest beside the module; a tree
   # with no manifest has no client built yet, and says so rather than

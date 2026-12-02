@@ -1,0 +1,64 @@
+<main class="sheet">
+    <%- partial("layouts/top", {"here": "demo"}) %>
+
+    <section class="hero">
+        <div class="mark">Demo<span>&sect;08</span></div>
+        <div>
+            <h1>A score editor, running in this page.</h1>
+            <p class="lede">
+                Music notation is the opposite of a form: every glyph has its place to
+                a tenth of a staff space, and the rules for it fill books. This editor is
+                an EUI application all the same. You type <kbd>A</kbd>&ndash;<kbd>G</kbd>
+                or click on the staff, and the server engraves LilyPond&rsquo;s own input
+                &mdash; spacing, stems, beams quanted to the staff lines, slurs that
+                thicken in the middle, accidentals in columns &mdash; and sends the result
+                as filled outlines that the client draws on its canvas.
+            </p>
+
+            <p>
+                There is a lot in it to try. The <strong>Examples</strong> menu opens the
+                exposition of Beethoven&rsquo;s Fifth, a page at a time, with its
+                <strong>Full score</strong> one click away. <strong>Insert</strong>
+                (<kbd>N</kbd>) writes where you click &mdash; onto a note as a chord,
+                into a rest, or over a note of another value &mdash; and
+                <strong>Voice 2</strong> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>2</kbd>)
+                puts a second line on the same staff, stems down. Triplets are
+                <kbd>Ctrl</kbd>+<kbd>3</kbd> on the note they replace; A4 pages, the PDF
+                and the MIDI file come from the same engraving.
+            </p>
+
+            <p>
+                One thing the page cannot do is sound. A browser hands the client an
+                audio graph it may not write samples into, so the code that plays the
+                score is not compiled into this module: here <strong>Play</strong> lights
+                the notes in time and stays silent. The downloaded client plays the same
+                score on a SoundFont, and hears a MIDI keyboard.
+            </p>
+            <p>
+                Also running in a page: <a href="/demo">the gallery</a>, every component of the catalogue.
+            </p>
+        </div>
+
+        <figure class="demo" data-eui data-component="score"
+                    data-allow="clipboard.read,clipboard.write,fs.save">
+            <div class="demo__stage">
+                <img class="demo__poster"
+                     src="/images/demo/score-light.png"
+                     data-light="/images/demo/score-light.png"
+                     data-dark="/images/demo/score-dark.png"
+                     width="1800" height="1350"
+                     alt="The score editor: its tools, the tracks of an orchestra, and the first page of Beethoven's Fifth in full score."
+                     loading="lazy" decoding="async">
+                <canvas class="demo__canvas" id="eui-score" tabindex="0"
+                        aria-label="A live EUI session: the score editor" hidden></canvas>
+                <button class="demo__run" type="button">Run it <small>&asymp;2 MB</small></button>
+                <p class="demo__note" role="status" hidden></p>
+            </div>
+        </figure>
+    </section>
+</main>
+
+<%# The browser client's bootstrap, as on /demo: the version on the URL is the
+    one `xtask-web` stamped into the manifest, because the module is served
+    `immutable`. %>
+<script type="module" src="<%= "/eui/eui-embed.js?v=" + eui_build %>"></script>

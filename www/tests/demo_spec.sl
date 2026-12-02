@@ -43,3 +43,32 @@ describe("Demo", fn() {
   # It is in the nav, or nobody finds it.
   test("is reachable from every other page", fn() { assert_contains(res_body(get("/")), "href=\"/demo\"") })
 })
+
+# The score editor, the same way: its own component, its own stills, and a
+# way in from the gallery's page.
+describe("Score editor demo", fn() {
+  test("serves the page", fn() { assert_eq(res_status(get("/demo/score")), 200) })
+
+  test("opens a session on the demo application's score component", fn() {
+    let body = res_body(get("/demo/score"))
+    assert_contains(body, "data-component=\"score\"")
+    assert_contains(body, "/eui/eui-embed.js?v=")
+    assert_eq(body.index_of("eui-embed.js?v=none"), -1)
+  })
+
+  test("shows a real render until the session draws", fn() {
+    let body = res_body(get("/demo/score"))
+    for mode in ["light", "dark"]
+      assert_contains(body, "/images/demo/score-" + mode + ".png")
+      assert_eq(res_status(get("/images/demo/score-" + mode + ".png")), 200)
+    end
+  })
+
+  # A browser's page has no sound for the client to write into: the page says
+  # so rather than leave Play to look broken.
+  test("says Play is silent in a page", fn() { assert_contains(res_body(get("/demo/score")), "stays silent") })
+
+  test("is reachable from the gallery's page", fn() {
+    assert_contains(res_body(get("/demo")), "href=\"/demo/score\"")
+  })
+})

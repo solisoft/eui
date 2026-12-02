@@ -314,6 +314,16 @@ code {
     color: var(--blue);
 }
 
+/* A key to press, in the editor demo: the code face, boxed like a key. */
+kbd {
+    font-family: var(--mono);
+    font-size: 0.82em;
+    padding: 0.05em 0.35em;
+    border: 1px solid currentcolor;
+    border-radius: 0.25em;
+    opacity: 0.85;
+}
+
 /* ------------------------------------------------------------------ hero */
 
 .hero {
