@@ -1085,6 +1085,13 @@ outlines of Emmentaler, LilyPond's own music font, which
 under the font's OFL. No font travels and no `text` node is involved, so a
 glyph lands at the size and the place the engraving wants.
 
+The engraver is eui's `eui-score`, which the server runs as a WebAssembly
+module behind Soli's `eui_score_*` builtins: the module Soli pins, which it
+downloads on first use, or the application's own (`soli.toml`, `[eui]
+score_wasm`). The catalogue no longer engraves in Soli; on a server without
+those builtins `score()` says so. `score_parse(src)` reads a source back
+(header, staves, events) for an editor.
+
 ```soli
 score("\\relative c' { \\key g \\major \\time 3/4 g'4( a b) | d2. \\bar \"|.\" }",
       {"width": 640})

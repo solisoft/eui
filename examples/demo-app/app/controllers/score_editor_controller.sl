@@ -3027,20 +3027,14 @@ def score_ed_from_source(state, src)
   current = score_ed_full_source(state)
   return state if src.trim == current.trim
 
+  # eui-score reads it, and engraves it first: what it would not set is
+  # refused here, before the model is replaced.
   parsed = nil
   problem = ""
   try
     parsed = score_parse(src)
-    score_measures(parsed["events"])
   catch e
     problem = str(e)
-  end
-  if problem == "" && parsed["staves"].length > 1
-    try
-      score_layout(src, 100.0, {})
-    catch e
-      problem = str(e)
-    end
   end
   if problem != ""
     state["error"] = problem.replace("score: ", "")
@@ -3138,7 +3132,9 @@ def score_ed_import(state, events, first)
     end
     notes[-1]["brk"] = ev["page"] ? "page" : "line" if first && ev["k"] == "break" && notes.length > 0
     if ev["k"] == "clef"
-      clef = {"treble": "Treble", "bass": "Bass", "alto": "Alto"}[ev["v"]] if notes.length == 0
+      # A clef the editor has not got (tenor, soprano…) is read as treble:
+      # the pitches stay what they are.
+      clef = {"treble": "Treble", "bass": "Bass", "alto": "Alto"}[ev["v"]] ?? "Treble" if notes.length == 0
     elsif !first && (ev["k"] == "key" || ev["k"] == "time" || ev["k"] == "tempo")
       next
     elsif ev["k"] == "key"

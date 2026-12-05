@@ -1724,10 +1724,10 @@ paths as `<rect>` and `<path>` elements filled with `currentColor`, no
 picture (`score_svg`), or its titles and then each system as one, a system
 of several staves whole (`score_svgs`), which `score_pdf_images` hands to a
 PDF template as images that flow from page to page; a construct it cannot draw
-is refused with its position, as `tw()` refuses a class; a server that has
-the native engraver — lang's `eui_score_*` builtins over the `eui-score`
-crate — engraves with it, and draws the same paths; with it `score()` reads
-what protocol 11 adds besides (§1.4), which the Soli engraver refuses. `score()` itself
+is refused with its position, as `tw()` refuses a class. The engraving is
+the `eui-score` crate's, which the server runs as a WebAssembly module
+behind lang's `eui_score_*` builtins; a server without them is told so,
+since the catalogue no longer engraves in Soli. `score()` itself
 keeps drawing canvases, because it has to run on a server that has never
 heard of a `score` node; a view that writes one (§1.4) — the score editor
 does, for a session of protocol 9 — is sent as the source to such a

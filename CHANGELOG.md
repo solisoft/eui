@@ -444,6 +444,17 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Changed
 
+- The catalogue no longer engraves in Soli. `eui_builders_score.sl` goes
+  from 5,173 lines to 425: `score()`, `score_midi()`, `score_pdf()`,
+  `score_svg()` and the bands call eui-score through Soli's `eui_score_*`
+  builtins, and a server without them says so instead of falling back.
+  The score editor reads a source with `score_parse`, now
+  `eui_score_parse`; a clef it has not got (tenor, soprano…) is read as
+  treble, the pitches unchanged. `score_spec.sl` loses the 31 tests of the
+  Soli engraver's own spacing, stems, beams, slurs and footers, which
+  eui-score's Rust tests hold; the editor's tests read back through
+  `score_parse`. Needs a Soli with `eui_score_parse` (after 3.1.0).
+
 - Between `\\`, a part that only waits is a voice all the same (score
   #1039): in `<< { c''4 d'' e'' f'' } \\ { s1 } >>` the first voice keeps its
   number and its stems go up, as LilyPond's `\voiceOne` has them. It was
