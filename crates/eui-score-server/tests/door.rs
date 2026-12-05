@@ -108,3 +108,63 @@ fn the_module_says_which_door_it_speaks() {
     assert_eq!(eui_score_server::eui_abi(), eui_score_server::ABI);
     assert_eq!(eui_score_server::ABI, 1);
 }
+
+#[test]
+fn parse_answers_what_an_editor_reads_back_into_its_model() {
+    let src = r#"\header { title = "Round" }
+\relative c'' { \clef bass \key d \major \time 3/4 \tempo "Lento" 4 = 60
+  c4\p\< d8( e) fis4-.\! | \tuplet 3/2 { g8 a b } c2~ | c2.\fermata \break R2.*2 \bar "|." }"#;
+    let read = ok(json!({"fn": "parse", "src": src}));
+    assert_eq!(read["header"]["title"], "Round");
+    let evs = read["events"].as_array().unwrap();
+    assert_eq!(read["staves"][0]["events"].as_array().unwrap(), evs, "events is the first staff's");
+    let first = |k: &str| evs.iter().find(|e| e["k"] == k).expect(k);
+    assert_eq!(first("clef")["v"], "bass");
+    assert_eq!(first("key")["fifths"], 2);
+    assert_eq!((first("time")["n"].clone(), first("time")["d"].clone()), (json!(3), json!(4)));
+    assert_eq!((first("tempo")["text"].clone(), first("tempo")["base"].clone(), first("tempo")["bpm"].clone()), (json!("Lento"), json!(4), json!(60)));
+    assert_eq!(first("break")["page"], false);
+    assert_eq!(first("bar")["v"], "|.");
+    let notes: Vec<&Value> = evs.iter().filter(|e| e["k"] == "note").collect();
+    let c = notes[0];
+    assert_eq!(c["pitches"], json!([{"d": 14, "alter": 0}]), "c'' is 14 steps up from c,");
+    assert_eq!((c["base"].clone(), c["dots"].clone(), c["dyn"].clone(), c["hairpin"].clone()), (json!(4), json!(0), json!("p"), json!("<")));
+    assert_eq!((notes[1]["slur_on"].clone(), notes[2]["slur_off"].clone()), (json!(true), json!(true)));
+    assert_eq!(notes[3]["scripts"], json!([{"name": "staccato", "dir": 0}]));
+    assert_eq!(notes[3]["hairpin_end"], true);
+    assert_eq!(notes[3]["pitches"][0]["alter"], 1, "fis");
+    assert_eq!((notes[4]["tuplet"]["n"].clone(), notes[4]["tuplet"]["d"].clone()), (json!(3), json!(2)));
+    assert_eq!(notes[7]["tie"], true);
+    assert!(notes[8]["scripts"].as_array().unwrap().iter().any(|s| s["name"] == "fermata"));
+    assert!(notes.iter().all(|n| n.get("voice").is_none() && n.get("texts").is_none()), "absent when there is none");
+    let rest = evs.iter().find(|e| e["k"] == "rest").unwrap();
+    assert_eq!(rest["count"], 2, "R2.*2");
+}
+
+#[test]
+fn parse_reads_voices_staves_lyrics_and_groups() {
+    let two = ok(json!({"fn": "parse", "src": r"\relative c'' { << { c4 d e f } \\ { a,2 s2 } >> }"}));
+    let evs = two["events"].as_array().unwrap();
+    assert!(evs.iter().any(|e| e["k"] == "voices") && evs.iter().any(|e| e["k"] == "voice_next"));
+    assert!(evs.iter().any(|e| e["voice"] == 2), "{evs:?}");
+    assert!(evs.iter().any(|e| e["k"] == "rest" && e["spacer"] == true), "s is a spacer");
+
+    let read = ok(json!({"fn": "parse", "src": SRC}));
+    assert_eq!(read["staves"].as_array().unwrap().len(), 2);
+    let uneven = ok(json!({"fn": "parse", "src": r"<< \new Staff { c'1 d'1 } \new Staff { e'1 } >>"}));
+    let short = uneven["staves"][1]["events"].as_array().unwrap();
+    assert_eq!(short.iter().filter(|e| e["k"] == "rest" || e["k"] == "note").count(), 1, "no spacer the source does not hold: {short:?}");
+    assert_eq!(read["groups"][0]["kind"], "brace");
+    let named = ok(json!({"fn": "parse", "src": r#"\new Staff \with { instrumentName = "Flûte" midiInstrument = "flute" } { c'4 d' e' f' } \addlyrics { Frè -- re Jac -- ques }"#}));
+    assert_eq!(named["staves"][0]["props"], json!({"instrumentName": "Flûte", "midiInstrument": "flute"}));
+    let sylls = named["staves"][0]["lyrics"].as_array().unwrap();
+    assert_eq!((sylls[0]["text"].clone(), sylls[0]["hyphen"].clone()), (json!("Frè"), json!(true)));
+}
+
+#[test]
+fn parse_refuses_what_the_engraver_refuses_as_layout_does() {
+    let read = ok(json!({"fn": "parse", "src": r"{ c'4 d'4"}));
+    assert!(read["error"].as_str().is_some_and(|e| e.starts_with("score: ")), "{read}");
+    let read = ok(json!({"fn": "parse", "src": r"{ c'4 \nonsense }"}));
+    assert!(read["error"].as_str().is_some_and(|e| e.contains("nonsense")), "{read}");
+}

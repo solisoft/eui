@@ -1,0 +1,63 @@
+name: Engraver module
+
+# The score engraver as the WebAssembly module Soli runs on a server
+# (`crates/eui-score-server`). Soli no longer carries one: it downloads the
+# module its release pins — this tag's asset, by its sha256 — the first time
+# an application that names none of its own engraves a score.
+#
+# Push a tag `engraver-<short sha>` on the commit to publish. A published
+# asset is never replaced: Soli holds it to the digest it pinned, so a
+# rebuild under the same tag would break every Soli that pins it. A new
+# engraver gets a new tag.
+
+on:
+  push:
+    tags: ['engraver-*']
+
+permissions:
+  contents: write
+
+jobs:
+  module:
+    name: Build and publish eui_score_server.wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Build
+        run: cargo build --locked --release -p eui-score-server --target wasm32-unknown-unknown
+
+      # The door must answer before anything is published: an asset is
+      # pinned by digest and cannot be taken back.
+      - name: Test the door natively
+        run: cargo test --locked -p eui-score-server
+
+      - name: Checksum
+        run: |
+          mkdir dist
+          cp target/wasm32-unknown-unknown/release/eui_score_server.wasm dist/
+          cd dist
+          sha256sum eui_score_server.wasm > eui_score_server.wasm.sha256
+          cat eui_score_server.wasm.sha256
+
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Engraver ${{ github.ref_name }}
+          body: |
+            `eui_score_server.wasm`: the score engraver (`crates/eui-score-server`,
+            JSON door ABI 1) built at `${{ github.sha }}`, for Soli to download.
+
+            Licence: GNU AGPL 3.0 or later, or a commercial licence (`LICENSING.md`).
+            The source of this module is this commit.
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            dist/eui_score_server.wasm
+            dist/eui_score_server.wasm.sha256

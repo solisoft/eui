@@ -24,6 +24,16 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- `eui-score-server` reads a source back: `parse` answers its header,
+  staves (events, `props`, `lyrics`), groups and the first staff's events,
+  under the names the catalogue's Soli reader gave them, or `{"error": …}`
+  for what the engraver refuses — what the score editor needs to stop
+  engraving in Soli. Soli calls it `eui_score_parse(src)`.
+- The engraver module is published for Soli to download: a tag
+  `engraver-<short sha>` builds `eui_score_server.wasm`, tests the door and
+  attaches the module and its `.sha256` to a prerelease of that tag
+  (`.github/workflows/engraver.yml`). Soli pins one by tag and digest and
+  no longer carries a module in its binary.
 - A score as SVG (lang card #1260): `score_svg(src, opts)` draws the
   engraving as one picture, `score_svgs` as the titles and then one picture
   a system (a system of several staves whole, its brace across them), each

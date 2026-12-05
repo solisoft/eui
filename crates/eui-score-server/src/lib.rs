@@ -21,6 +21,7 @@
 //! | `pdf` | `src`, `title` | the A4 PDF |
 //! | `protocol` | `src` | the EUI protocol a client needs for it, or null |
 //! | `picture` | `src`, `a4`, `width` (px), `sp`, `page_h`, `page_index` | `{height, bands}`: the score drawn for a client too old to engrave it |
+//! | `parse` | `src` | what the source says, for an editor to read back: `{header, staves, groups, events}`, or `{"error": …}` |
 //!
 //! `eui_abi` says which version of this door a module speaks.
 
@@ -31,6 +32,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use eui_score::parse::{Clef, Ev, GroupKind, Kind, Sign, Staff};
 use eui_score::{Engraved, Layout, MidiOptions, Path};
 use serde_json::{json, Map, Value};
 
@@ -271,6 +273,191 @@ fn picture(req: &Value) -> Result<Value, String> {
     Ok(json!({ "height": height, "bands": bands_json(&bands) }))
 }
 
+/// What a source says, for an editor that reads it back into its model: its
+/// header, its staves — each one's events, `props` and `lyrics` — its
+/// groups, and the first staff's events again as `events`. An event is
+/// `{k, at}` and what its kind carries, under the names the catalogue's
+/// own reader gave them: a note's `pitches` (`d`, `alter`), `base`, `dots`,
+/// `tie`, `slur_on`, `slur_off`, `count`, and when there is one its
+/// `voice`, `spacer`, `dyn`, `hairpin`, `hairpin_end`, `scripts`, `texts`
+/// and `tuplet`; a clef's `v`, a key's `fifths`, a time's `n` and `d`, a bar
+/// line's `v`, a tempo's `text`, `base` and `bpm`, a break's `page`. The
+/// source is engraved first, so what the engraver would refuse — a note
+/// past its bar line — is refused here, as `layout` refuses it.
+fn parse(req: &Value) -> Result<Value, String> {
+    let src = text(req, "src")?;
+    if let Err(e) = eui_score::engrave(src, 100.0, &Layout::default()) {
+        return Ok(json!({ "error": e.message }));
+    }
+    let parsed = match eui_score::parse::parse(src) {
+        Ok(p) => p,
+        Err(e) => return Ok(json!({ "error": e.message })),
+    };
+    let staves: Vec<Value> = parsed.staves.iter().map(staff_json).collect();
+    let events = staves.first().and_then(|s| s.get("events")).cloned().unwrap_or_else(|| json!([]));
+    let groups: Vec<Value> = parsed
+        .groups
+        .iter()
+        .map(|g| {
+            let kind = match g.kind {
+                GroupKind::None => "none",
+                GroupKind::Brace => "brace",
+                GroupKind::Bracket => "bracket",
+                GroupKind::Choir => "choir",
+            };
+            json!({ "kind": kind, "first": g.first, "last": g.last, "name": g.name, "short": g.short })
+        })
+        .collect();
+    let header: Map<String, Value> = parsed.header.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+    Ok(json!({ "header": header, "staves": staves, "groups": groups, "events": events }))
+}
+
+fn staff_json(stf: &Staff) -> Value {
+    let p = &stf.props;
+    let mut props = Map::new();
+    let mut put = |k: &str, v: Value| {
+        props.insert(k.into(), v);
+    };
+    if let Some(v) = &p.instrument_name {
+        put("instrumentName", json!(v));
+    }
+    if let Some(v) = &p.short_instrument_name {
+        put("shortInstrumentName", json!(v));
+    }
+    if let Some(v) = &p.midi_instrument {
+        put("midiInstrument", json!(v));
+    }
+    if let Some(v) = p.midi_maximum_volume {
+        put("midiMaximumVolume", json!(v));
+    }
+    if let Some(v) = p.midi_pan_position {
+        put("midiPanPosition", json!(v));
+    }
+    let lyrics = stf.lyrics.as_ref().map_or(Value::Null, |sylls| Value::Array(sylls.iter().map(|sy| json!({ "text": sy.text, "hyphen": sy.hyphen, "extend": sy.extend })).collect()));
+    // A staff shorter than the others is evened out with a spacer the
+    // source does not hold (`i` usize::MAX): not read back.
+    let events: Vec<Value> = stf.events.iter().filter(|ev| ev.i != usize::MAX).map(event_json).collect();
+    json!({ "events": events, "props": props, "lyrics": lyrics })
+}
+
+/// A kind by the catalogue reader's name for it.
+fn kind_name(k: &Kind) -> &'static str {
+    match k {
+        Kind::Note => "note",
+        Kind::Rest => "rest",
+        Kind::Clef => "clef",
+        Kind::Key => "key",
+        Kind::Time => "time",
+        Kind::Bar => "bar",
+        Kind::Tempo => "tempo",
+        Kind::Break => "break",
+        Kind::RepeatStart => "repeat_start",
+        Kind::RepeatEnd => "repeat_end",
+        Kind::VoltaStart => "volta_start",
+        Kind::VoltaEnd => "volta_end",
+        Kind::Compress => "compress",
+        Kind::Voices => "voices",
+        Kind::VoiceNext => "voice_next",
+        Kind::VoicesEnd => "voices_end",
+        Kind::Col => "col",
+        Kind::Partial => "partial",
+        Kind::CadenzaOn => "cadenza_on",
+        Kind::CadenzaOff => "cadenza_off",
+        Kind::Ottava => "ottava",
+        Kind::Mark => "mark",
+        Kind::Movement => "movement",
+    }
+}
+
+/// A clef by its LilyPond name: the one `\clef` would be given for it.
+fn clef_name(c: Clef) -> String {
+    let base = match (c.sign, c.line) {
+        (Sign::G, -4) => "french",
+        (Sign::G, _) => "treble",
+        (Sign::C, -4) => "soprano",
+        (Sign::C, -2) => "mezzosoprano",
+        (Sign::C, 2) => "tenor",
+        (Sign::C, 4) => "baritone",
+        (Sign::C, _) => "alto",
+        (Sign::F, 0) => "varbaritone",
+        (Sign::F, 4) => "subbass",
+        (Sign::F, _) => "bass",
+        (Sign::Percussion, _) => "percussion",
+        (Sign::Tab, _) => "tab",
+        (Sign::Rhythmic, _) => "percussion",
+    };
+    match c.octave {
+        0 => base.to_owned(),
+        o if o < 0 => format!("{base}_{}", if o == -1 { 8 } else { 15 }),
+        o => format!("{base}^{}", if o == 1 { 8 } else { 15 }),
+    }
+}
+
+fn event_json(ev: &Ev) -> Value {
+    let mut m = Map::new();
+    m.insert("k".into(), json!(kind_name(&ev.k)));
+    m.insert("at".into(), json!(ev.at));
+    match ev.k {
+        Kind::Clef => {
+            m.insert("v".into(), json!(clef_name(ev.clef)));
+        }
+        Kind::Key => {
+            m.insert("fifths".into(), json!(ev.fifths));
+        }
+        Kind::Time => {
+            m.insert("n".into(), json!(ev.time.0));
+            m.insert("d".into(), json!(ev.time.1));
+        }
+        Kind::Bar => {
+            m.insert("v".into(), json!(ev.v));
+        }
+        Kind::Tempo => {
+            let t = ev.tempo.clone().unwrap_or_default();
+            m.insert("text".into(), json!(t.text));
+            m.insert("base".into(), json!(t.base));
+            m.insert("bpm".into(), json!(t.bpm));
+        }
+        Kind::Break | Kind::Movement => {
+            m.insert("page".into(), json!(ev.page));
+        }
+        Kind::Note | Kind::Rest => {
+            m.insert("pitches".into(), Value::Array(ev.pitches.iter().map(|p| json!({ "d": p.d, "alter": p.alter })).collect()));
+            m.insert("base".into(), json!(ev.base));
+            m.insert("dots".into(), json!(ev.dots));
+            m.insert("tie".into(), json!(ev.tie));
+            m.insert("slur_on".into(), json!(ev.slur_on));
+            m.insert("slur_off".into(), json!(ev.slur_off));
+            m.insert("count".into(), json!(ev.count.max(1)));
+            if let Some(v) = ev.voice {
+                m.insert("voice".into(), json!(v));
+            }
+            if ev.spacer {
+                m.insert("spacer".into(), json!(true));
+            }
+            if let Some(d) = &ev.dynamic {
+                m.insert("dyn".into(), json!(d));
+            }
+            if let Some(h) = ev.hairpin {
+                m.insert("hairpin".into(), json!(h.to_string()));
+            }
+            if ev.hairpin_end {
+                m.insert("hairpin_end".into(), json!(true));
+            }
+            if !ev.scripts.is_empty() {
+                m.insert("scripts".into(), Value::Array(ev.scripts.iter().map(|sc| json!({ "name": sc.name, "dir": sc.dir })).collect()));
+            }
+            if !ev.texts.is_empty() {
+                m.insert("texts".into(), Value::Array(ev.texts.iter().map(|w| json!({ "text": w.text, "dir": w.dir })).collect()));
+            }
+            if let Some(t) = ev.tuplet {
+                m.insert("tuplet".into(), json!({ "id": t.id, "n": t.n, "d": t.d }));
+            }
+        }
+        _ => {}
+    }
+    Value::Object(m)
+}
+
 /// One request, answered: `{"ok": …}` or `{"err": message}`.
 pub fn answer(request: &str) -> String {
     let req: Value = match serde_json::from_str(request) {
@@ -284,6 +471,7 @@ pub fn answer(request: &str) -> String {
         Some("pdf") => pdf(&req),
         Some("protocol") => protocol(&req),
         Some("picture") => picture(&req),
+        Some("parse") => parse(&req),
         other => Err(format!("eui-score-server: no function {other:?}")),
     };
     match done {
