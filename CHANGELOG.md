@@ -24,6 +24,13 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- A score as SVG (lang card #1260): `score_svg(src, opts)` draws the
+  engraving as one picture, `score_svgs` as the titles and then one picture
+  a system (a system of several staves whole, its brace across them), each
+  as tall as its ink. `score_pdf_images(src, opts)` hands them to a
+  `PDF.render` template as flow images, so music sits in the middle of a
+  document, as vectors, and a system that does not fit starts the next page
+  (`"flow": true` on an image needs a soli that knows it).
 - A score's PDF carries its fonts (score #1028): the music's glyphs and the
   words' letters are Type 3 fonts made of the outlines the screen draws,
   each with the glyphs the score uses (`EUIMusic`, `EUISchola-Regular`…),

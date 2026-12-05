@@ -4075,6 +4075,102 @@ def score_pdf_hex4(u)
   range(0, 4).map { |j| digits.chars()[(u / [4096, 256, 16, 1][j]) % 16] }.join("")
 end
 
+def score_svg(src, opts = {})
+  score_svg_picture(opts, score_svg_bands(src, opts))
+end
+
+def score_svgs(src, opts = {})
+  groups = []
+  for bd in score_svg_bands(src, opts)
+    groups.push([]) if bd["starts"] || groups.length == 0
+    groups[-1].push(bd)
+  end
+  # A score with no titles has nothing over its first system.
+  groups.filter { |bands| bands.any? { |bd| bd["body"] != "" } }.map { |bands| score_svg_picture(opts, bands) }
+end
+
+def score_svg_picture(opts, bands)
+  top = bands.length > 0 ? bands[0]["y"] : 0
+  lo = 0.0
+  hi = 0.0
+  body = []
+  for bd in bands
+    at = bd["y"] - top
+    lo = score_min(lo, at + bd["lo"])
+    hi = score_max(hi, at + score_max(float(bd["h"]), bd["hi"]))
+    body.push("<g transform=\"translate(0 " + str(at) + ")\">" + bd["body"] + "</g>") if bd["body"] != ""
+  end
+  y = Math.floor(lo)
+  w = score_pdf_num(opts["width"] ?? 600)
+  h = str(int(Math.ceil(hi) - y))
+  "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 " + str(int(y)) + " " + w + " " + h + "\" width=\"" + w + "\" height=\"" + h + "\" fill=\"" + (opts["fill"] ?? "currentColor") + "\" role=\"img\">" + body.join("") + "</svg>"
+end
+
+def score_pdf_images(src, opts = {})
+  sized = {"width": opts["width"] ?? 500, "staff_space": opts["staff_space"] ?? 5}
+  images = []
+  for svg, k in score_svgs(src, opts.merge(sized))
+    image = {"type": "image", "value": "data:image/svg+xml;base64," + Base64.encode(svg), "width": sized["width"], "flow": true}
+    images.push(k == 0 && opts.has_key("alt") ? image.merge({"alt": opts["alt"]}) : image)
+  end
+  images
+end
+
+def score_svg_bands(src, opts)
+  width = opts["width"] ?? 600
+  sp = opts["staff_space"] ?? 8
+  engraved = score_layout(src, float(width) / sp, {})
+  total = int(Math.ceil(engraved["height"] * sp))
+  # Where `score_bands` starts a system: its top line, less the room its
+  # highest ink takes.
+  starts = engraved["systems"].filter { |sys| (sys["page"] ?? 0) == 0 }.map { |sys|
+    score_max(int(Math.floor(sys["top"] * sp + 0.5)) - int(Math.ceil(-sys["reach_hi"] * sp)) - 2, 0)
+  }
+  score_bands(engraved, sp, {}, total).filter { |bd| bd["h"] > 0 }.map { |bd|
+    ext = [0.0, 0.0]
+    body = bd["paths"].map { |pa| score_svg_path(pa, ext) }.join("")
+    {"y": bd["y"], "h": bd["h"], "lo": ext[0], "hi": ext[1], "starts": starts.include?(bd["y"]), "body": body}
+  }
+end
+
+def score_svg_path(pa, ext = [0.0, 0.0])
+  if pa[0] == 1
+    ext[0] = score_min(ext[0], pa[3])
+    ext[1] = score_max(ext[1], pa[3] + pa[5])
+    return "<rect x=\"" + score_pdf_num(pa[2]) + "\" y=\"" + score_pdf_num(pa[3]) + "\" width=\"" + score_pdf_num(pa[4]) + "\" height=\"" + score_pdf_num(pa[5]) + "\"/>"
+  end
+  return "" unless pa[0] == 5
+
+  d = []
+  k = 2
+  while k < pa.length
+    c = pa[k]
+    letter = "Z"
+    args = 0
+    if c == 0
+      letter = "M"
+      args = 2
+    elsif c == 1
+      letter = "L"
+      args = 2
+    elsif c == 2
+      letter = "Q"
+      args = 4
+    elsif c == 3
+      letter = "C"
+      args = 6
+    end
+    for j in range(0, args / 2)
+      y = pa[k + 2 + 2 * j]
+      ext[0] = score_min(ext[0], y)
+      ext[1] = score_max(ext[1], y)
+    end
+    d.push(letter + range(0, args).map { |j| score_pdf_num(pa[k + 1 + j]) }.join(" "))
+    k += args + 1
+  end
+  "<path d=\"" + d.join("") + "\"/>"
+end
+
 def score_bands(engraved, sp, opts, total)
   return eui_score_bands(engraved, sp, opts, total) if engraved["native"] == true
 
@@ -10357,4 +10453,37 @@ describe("hairpins, like slurs", fn() {
     st = score_ed_key(st, "<", 1)
     check("backwards with the key: from d to f", score_ed_layout(st)["src"].includes?("d''4\\< e''4 f''4\\!"), true)
   })
+})
+
+describe("SVG, for a page and a PDF", fn() {
+  test("one picture: a rect a rectangle, a path a fill, no text", fn() {
+    svg = score_svg("\\relative c' { c4 d e f | g1 }", {"width": 400})
+    check("its width", svg.starts_with?("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 ") && svg.includes?(" width=\"400\" "), true)
+    check("as tall as its ink: the clef stands above the staff's band", svg.split("viewBox=\"0 ")[1].starts_with?("-"), true)
+    check("in the colour around it", svg.includes?("fill=\"currentColor\""), true)
+    check("the staff lines", svg.split("<rect ").length > 5, true)
+    check("the glyphs as outlines", svg.includes?("<path d=\"M"), true)
+    check("and no font", svg.includes?("<text"), false)
+  })
+
+  test("a path's commands are SVG's, to a hundredth", fn() {
+    check("a rectangle", score_svg_path([1, "ink", 1.0, 2.5, 30.0, 0.104]), "<rect x=\"1\" y=\"2.5\" width=\"30\" height=\"0.1\"/>")
+    check("move, line, quadratic, cubic, close", score_svg_path([5, "ink", 0, 1.0, 2.0, 1, 3.0, 4.0, 2, 5.0, 6.0, 7.0, 8.0, 3, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 4]), "<path d=\"M1 2L3 4Q5 6 7 8C1 2 3 4 5 6Z\"/>")
+  })
+
+  test("a picture for the titles, then one a system", fn() {
+    src = "\\header { title = \"Round\" } \\relative c' { c4 d e c | c d e c | e f g2 | e4 f g2 | g8 a g f e4 c | g'8 a g f e4 c | c g c2 | c4 g c2 }"
+    systems = score_layout(src, 200.0 / 8, {})["systems"].length
+    check("several systems", systems > 1, true)
+    check("the titles, then each system", score_svgs(src, {"width": 200}).length, systems + 1)
+    check("no titles, no picture for them", score_svgs("{ c'4 d'4 e'4 f'4 }").length, 1)
+  })
+
+  test("a PDF template's images: a system each, as flow, so a page breaks between systems", fn() {
+    images = score_pdf_images("\\relative c' { c4 d e f | g1 }", {"alt": "A scale"})
+    image = images[0]
+    check("an SVG image in the flow, at the width asked for", [image["type"], image["value"].starts_with?("data:image/svg+xml;base64,"), image["width"], image["flow"], image["alt"]], ["image", true, 500, true, "A scale"])
+    check("which is the picture", Base64.decode(image["value"].split(",")[1]).starts_with?("<svg"), true)
+  })
+
 })

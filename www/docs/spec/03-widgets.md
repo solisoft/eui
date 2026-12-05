@@ -1718,7 +1718,12 @@ system — for each staff of a system of several, cut half way between one
 staff's ink and the next's, what spans the staves drawn into each it
 crosses — so that an edit redraws and resends only the staff it is on, cut from the
 outlines of a music font and a text face, with LilyPond's spacing, stem,
-beam and slur rules, on a screen or on A4 pages; a construct it cannot draw
+beam and slur rules, on a screen or on A4 pages, or as SVG — the screen's
+paths as `<rect>` and `<path>` elements filled with `currentColor`, no
+`<text>`, each picture as tall as its ink reaches: the whole score as one
+picture (`score_svg`), or its titles and then each system as one, a system
+of several staves whole (`score_svgs`), which `score_pdf_images` hands to a
+PDF template as images that flow from page to page; a construct it cannot draw
 is refused with its position, as `tw()` refuses a class; a server that has
 the native engraver — lang's `eui_score_*` builtins over the `eui-score`
 crate — engraves with it, and draws the same paths; with it `score()` reads

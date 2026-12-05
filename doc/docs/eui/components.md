@@ -1144,6 +1144,27 @@ so a `file_save` handler can answer with it directly. The five-movement
 suite's page is 268 KB; rendered back with `pdftoppm`, it is the screen's
 page.
 
+`score_svg(src, opts)` draws the screen's engraving as one SVG picture, and
+`score_svgs(src, opts)` as several: the titles, then one picture a system —
+a system of several staves whole, its brace across them. Each is the
+paths as `<rect>` and `<path>` elements in `currentColor`, no `<text>` and
+no font, as tall as its ink reaches (a clef stands above its staff's band);
+`opts` takes `"width"` and `"staff_space"` in pixels (600 and 8) and
+`"fill"`. To put music in the middle of a document,
+`score_pdf_images(src, opts)` gives those pictures as the images of a
+`PDF.render` template, a system each, each with `"flow": true` so a system
+that does not fit starts the next page; its `"width"` and `"staff_space"`
+are points (500 and 5, LilyPond's staff), and `"alt"` describes the first:
+
+```soli
+content = [{"type": "paragraph", "value": "The theme:"}] + score_pdf_images(src) + [{"type": "paragraph", "value": "…"}]
+PDF.render({"fonts": ["titillium"], "content": content}.to_json, "{}")
+```
+
+The pictures go into the PDF as vectors (Form XObjects), and into
+`PDF.preview` the same. The first movement of Beethoven's fifth, twelve
+staves, is fifteen pictures on fourteen pages.
+
 **Several staves.** `\new PianoStaff << \new Staff { … } \new Staff { … } >>`
 (or `GrandStaff`) draws a brace — LilyPond's own, the nearest of its sizes,
 stretched the rest — with bar lines through both staves; `\new StaffGroup`
