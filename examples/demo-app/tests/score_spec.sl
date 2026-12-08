@@ -499,11 +499,12 @@ def score_a4()
 end
 
 def score_pages(src, opts)
-  paper = score_a4()
+  a4 = score_a4()
   width = opts["width"] ?? 600
+  line_w = a4["w"] - a4["left"] - a4["right"]
+  engraved = score_layout(src, line_w, {"fit": true, "page_h": a4["h"], "top": a4["top"], "bottom": a4["bottom"], "left": a4["left"], "indent": a4["indent"], "gap": 12.0})
+  paper = engraved["sheet"] ?? a4
   sp = float(width) / paper["w"]
-  line_w = paper["w"] - paper["left"] - paper["right"]
-  engraved = score_layout(src, line_w, {"page_h": paper["h"], "top": paper["top"], "bottom": paper["bottom"], "left": paper["left"], "indent": paper["indent"], "gap": 12.0})
   height = int(paper["h"] * sp)
   sheets = engraved["pages"].map { |pg| score_band_column(engraved, sp, opts.merge({"page_index": pg["index"]}), width, height) }
   {"engraved": engraved, "sp": sp, "pages": sheets, "height": height}
@@ -4353,7 +4354,9 @@ end
 # inside the margins — numbers only, for the same reason.
 def spec_a4_summary(src)
   sheets = score_pages(src, {"width": 600})
-  paper = score_a4()
+  # A fitted layout is set a little smaller: its sheet, in its own staff
+  # spaces, is the paper it has to stay inside.
+  paper = sheets["engraved"]["sheet"] ?? score_a4()
   inside = true
   for sys in sheets["engraved"]["systems"]
     inside = false if sys["bottom"] > paper["h"] - paper["bottom"] + 0.01
