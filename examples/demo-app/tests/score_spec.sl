@@ -531,8 +531,11 @@ def score_parse(src)
 end
 
 def math(src, opts = {})
-  set = math_set(src, opts)
-  canvas(int(Math.ceil(set["width"])), int(Math.ceil(set["height"] + set["depth"])), set["paths"])
+  math_set(src, opts)
+  props = {"src": src, "display": opts["display"] ?? false}
+  props["size"] = opts["size"] unless opts["size"].nil?
+  props["colour"] = opts["colour"] unless opts["colour"].nil?
+  {"k": "math", "p": props}
 end
 
 def math_svg(src, opts = {})
@@ -5865,21 +5868,28 @@ describe("SVG, for a page and a PDF", fn() {
 })
 
 describe("formulas", fn() {
-  test("a formula is one canvas as large as its ink", fn() {
-    node = math("\\frac{a}{b}", {"display": true, "size": 20})
-    check("a canvas", node["k"], "canvas")
-    assert(node["s"]["width"] > 10)
-    assert(node["s"]["height"] > 30)
-    kinds = node["p"]["paths"].map { |path| path[0] }
-    assert(kinds.includes?(1))
-    assert(kinds.includes?(5))
-    check("in the ink asked for", node["p"]["paths"][0][1], "text.default")
+  test("a formula is a math node carrying its source", fn() {
+    node = math("\\frac{a}{b}", {"display": true, "size": 20, "colour": "accent.base"})
+    check("a math node", node["k"], "math")
+    check("its source", node["p"]["src"], "\\frac{a}{b}")
+    check("as a block", node["p"]["display"], true)
+    check("at its size", node["p"]["size"], 20)
+    check("in its ink", node["p"]["colour"], "accent.base")
+    check("no paths: the client typesets", node["p"]["paths"], nil)
   })
 
-  test("display style sets limits above and below a sum", fn() {
-    inline = math("\\sum_{k=0}^n k", {"size": 20})
-    block = math("\\sum_{k=0}^n k", {"display": true, "size": 20})
-    assert(block["s"]["height"] > inline["s"]["height"])
+  test("without a size, a formula is set at its node's font size", fn() {
+    node = math("x^2")
+    check("no size sent", node["p"]["size"], nil)
+    check("inline by default", node["p"]["display"], false)
+  })
+
+  test("the server sets the same formula: display style sets limits above and below a sum", fn() {
+    inline = math_set("\\sum_{k=0}^n k", {"size": 20})
+    block = math_set("\\sum_{k=0}^n k", {"display": true, "size": 20})
+    assert(block["height"] + block["depth"] > inline["height"] + inline["depth"])
+    kinds = block["paths"].map { |path| path[0] }
+    assert(kinds.includes?(5))
   })
 
   test("a PDF gets SVG on the paragraph's baseline", fn() {

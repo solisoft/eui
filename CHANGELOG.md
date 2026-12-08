@@ -24,6 +24,10 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- **The catalogue's `math()` answers a `math` node** (lang #1307): the
+  source, `display`, and `size` and `colour` when given, checked on the
+  server first so a refusal is still thrown. A Soli that knows the kind
+  sends a session below 12 the canvas it used to answer.
 - **Protocol 12: a formula the client typesets** (lang #1307). A `math`
   node (`0x13`, 03 §1.5) carries its source in `src` with `display`,
   `size` and `colour`; the client sets it with `eui-math` and draws
