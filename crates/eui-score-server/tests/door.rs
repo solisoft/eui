@@ -181,16 +181,24 @@ fn a_fitted_layout_has_the_pdfs_pages_and_its_sheet() {
         "layout": {"page_h": a4.h, "top": a4.top, "bottom": a4.bottom, "left": a4.left, "indent": a4.indent, "gap": 12.0}}));
     let fitted = ok(json!({"fn": "layout", "src": long, "layout": {"fit": true}}));
     assert_eq!(fitted["pages"].as_array().unwrap().len(), eng.pages.len());
-    assert!(
-        eng.pages.len() < greedy["pages"].as_array().unwrap().len(),
-        "fitted {} pages, greedy {}",
-        eng.pages.len(),
-        greedy["pages"].as_array().unwrap().len()
-    );
+    assert!(eng.pages.len() < greedy["pages"].as_array().unwrap().len(), "fitted {} pages, greedy {}", eng.pages.len(), greedy["pages"].as_array().unwrap().len());
     assert_eq!(fitted["sheet"]["w"].as_f64().unwrap(), paper.w);
     assert_eq!(fitted["sheet"]["h"].as_f64().unwrap(), paper.h);
     assert!(greedy.get("sheet").is_none());
     let last = eng.pages.len() - 1;
     let bands = ok(json!({"fn": "bands", "src": long, "layout": {"fit": true}, "sp": 2.0, "page": last, "total": 0}));
     assert!(!bands.as_array().unwrap().is_empty());
+}
+
+#[test]
+fn math_answers_a_formula_and_refuses_one_outside_the_subset() {
+    let f = ok(json!({ "fn": "math", "src": "\\frac{a}{b}", "display": true, "size": 20.0 }));
+    assert!(f["width"].as_f64().unwrap() > 0.0);
+    assert!(f["height"].as_f64().unwrap() > 0.0);
+    let paths = f["paths"].as_array().unwrap();
+    assert!(paths.iter().any(|p| p[0] == 1), "the bar: {paths:?}");
+    assert!(paths.iter().any(|p| p[0] == 5), "the letters: {paths:?}");
+    assert!(f["svg"].as_str().unwrap().starts_with("<svg"));
+    let e = ok(json!({ "fn": "math", "src": "\\foo" }));
+    assert_eq!(e["error"], "math: unknown command \\foo (at character 0)");
 }

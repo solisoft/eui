@@ -1239,6 +1239,7 @@ dependencies = [
 name = "eui-score-server"
 version = "0.11.0"
 dependencies = [
+ "eui-math",
  "eui-score",
  "serde_json",
 ]

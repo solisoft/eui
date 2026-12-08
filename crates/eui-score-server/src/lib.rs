@@ -22,6 +22,7 @@
 //! | `protocol` | `src` | the EUI protocol a client needs for it, or null |
 //! | `picture` | `src`, `a4`, `width` (px), `sp`, `page_h`, `page_index` | `{height, bands}`: the score drawn for a client too old to engrave it |
 //! | `parse` | `src` | what the source says, for an editor to read back: `{header, staves, groups, events}`, or `{"error": …}` |
+//! | `math` | `src`, `display`, `size` | a formula typeset by eui-math (spec 03 §1.5): `{width, height, depth, paths, svg}` in the unit of `size`, its baseline `height` from the top; or `{"error": …}` |
 //!
 //! `"fit": true` in a `layout` lays the score out as `pdf` prints it, on the
 //! paper its source asks for, a little smaller when that saves a page
@@ -196,10 +197,7 @@ fn layout(req: &Value) -> Result<Value, String> {
         "paper": eng.paper,
     });
     if let (Some(sheet), Some(m)) = (sheet, answer.as_object_mut()) {
-        m.insert(
-            "sheet".into(),
-            json!({"w": sheet.w, "h": sheet.h, "left": sheet.left, "right": sheet.right, "top": sheet.top, "bottom": sheet.bottom, "indent": sheet.indent, "foot": sheet.foot()}),
-        );
+        m.insert("sheet".into(), json!({"w": sheet.w, "h": sheet.h, "left": sheet.left, "right": sheet.right, "top": sheet.top, "bottom": sheet.bottom, "indent": sheet.indent, "foot": sheet.foot()}));
     }
     Ok(answer)
 }
@@ -493,6 +491,27 @@ fn event_json(ev: &Ev) -> Value {
     Value::Object(m)
 }
 
+/// A formula (lang #1261): its box, its paths as the canvases take them,
+/// and the same as SVG for a PDF. A refusal is an answer, not an `err`: the
+/// catalogue throws it as `score()` throws a source it cannot read.
+fn math(req: &Value) -> Result<Value, String> {
+    let src = text(req, "src")?;
+    let opts = eui_math::Options { display: req.get("display").and_then(Value::as_bool).unwrap_or(false), size: num(req.get("size")).unwrap_or(16.0) };
+    let f = match eui_math::typeset(src, &opts) {
+        Ok(f) => f,
+        Err(e) => return Ok(json!({ "error": e.to_string() })),
+    };
+    let paths: Vec<Value> = f
+        .paths
+        .iter()
+        .map(|p| match p {
+            eui_math::Path::Rect(r) => path_json(&Path::Rect(*r)),
+            eui_math::Path::Fill(c) => path_json(&Path::Fill(c.clone())),
+        })
+        .collect();
+    Ok(json!({ "width": f.width, "height": f.height, "depth": f.depth, "paths": paths, "svg": eui_math::svg(&f) }))
+}
+
 /// One request, answered: `{"ok": …}` or `{"err": message}`.
 pub fn answer(request: &str) -> String {
     let req: Value = match serde_json::from_str(request) {
@@ -507,6 +526,7 @@ pub fn answer(request: &str) -> String {
         Some("protocol") => protocol(&req),
         Some("picture") => picture(&req),
         Some("parse") => parse(&req),
+        Some("math") => math(&req),
         other => Err(format!("eui-score-server: no function {other:?}")),
     };
     match done {
