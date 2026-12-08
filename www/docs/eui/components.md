@@ -1274,6 +1274,48 @@ back as tracks. Play mixes every track that is not muted, at its volume. The ser
 `.wav` for Play, following its tempo changes, and each note written is
 played as it lands.
 
+## Formulas
+
+`math(src, opts)` sets a formula written in a subset of LaTeX, without `$`
+delimiters, and draws it as one canvas, so every client shows it:
+
+```soli
+math("\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}", {"display": true, "size": 20})
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `display` | `false` | Set as a block: full-size fractions, limits above and below `\sum` and `\lim` |
+| `size` | `16` | The em, in px |
+| `colour` | `text.default` | The ink, a role, so the formula follows the theme |
+
+The engine is eui's `eui-math`, run by the same WebAssembly module as the
+score engraver (Soli's `eui_math(src, opts)` builtin): one pin, one download.
+It typesets with STIX Two Math, by TeX's rules and the font's own `MATH`
+metrics. The subset: letters, digits and operators with TeX's spacing; `x^2`,
+`x_i`, `x_i^2`; `\frac`, `\dfrac`, `\tfrac`, `\binom`; `\sqrt{x}`,
+`\sqrt[3]{x}`; `\sum \prod \int \iint \oint \bigcup \bigcap` with `\limits` /
+`\nolimits`; `\sin \cos \log \lim \max \min` and `\operatorname{…}`; Greek;
+the usual symbols, relations and arrows; `\hat \bar \vec \dot \ddot \tilde`,
+`\overline`, `\underline`; `\left( … \right)` with `( ) [ ] \{ \} | \| \langle
+\rangle` and `.`; `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`,
+`Vmatrix` and `cases`; `\text{…}`; `\mathrm \mathit \mathbf \mathbb \mathcal`.
+
+Anything else is refused, never dropped: `math("x + \\foo")` throws
+`math: unknown command \foo (at character 4)`. Macros (`\newcommand`) and
+multi-line environments (`align`) are not in this version. A source is at most
+4 KiB, groups nest at most 32 deep, a matrix is at most 16 × 16.
+
+### A formula inside a PDF
+
+`math_svg(src, opts)` answers `{svg, width, height, depth}`: the formula as
+SVG paths in pt (`size`, default 12), its baseline `height` from the top. A
+PDF template sets it on the baseline of its paragraph or as a block, and stays
+vector.
+
+The spec names a `math` node the client typesets itself from the source
+(03 §1.5, a draft): until a client ships it, `math()` sends the paths.
+
 ## The dev bar
 
 There is no document to splice a dev bar into, so it is a widget the

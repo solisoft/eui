@@ -24,6 +24,14 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- Formulas (lang #1261): `eui-math` typesets a subset of LaTeX with STIX
+  Two Math, by TeX's rules and the font's `MATH` metrics — scripts,
+  fractions, roots, big operators with limits, stretched delimiters,
+  matrices and `cases`, accents, `\text`, the math alphabets — into canvas
+  fills and SVG. The engraver module answers it (`"fn": "math"`; Soli's
+  `eui_math`), and the catalogue draws it: `math(src, opts)` as a canvas,
+  `math_svg(src, opts)` for a PDF. The spec's `math` node, which a client
+  typesets itself, is a draft (03 §1.5).
 - `eui-score-server` reads a source back: `parse` answers its header,
   staves (events, `props`, `lyrics`), groups and the first staff's events,
   under the names the catalogue's Soli reader gave them, or `{"error": …}`
