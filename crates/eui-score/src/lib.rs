@@ -386,6 +386,16 @@ pub fn fit_pages(parsed: &parse::Parsed) -> Result<(Engraved, Paper, parse::Pape
     Ok((eng, paper, parsed.paper.clone()))
 }
 
+/// The source laid out as [`pdf`] prints it ([`fit_pages`]), with the paper
+/// it is laid on: what a view shows when its pages must be the PDF's.
+pub fn engrave_fitted(src: &str) -> Result<(Engraved, Paper), ScoreError> {
+    guarded(|| {
+        let parsed = parse::parse(src)?;
+        let (eng, paper, _) = fit_pages(&parsed)?;
+        Ok((eng, paper))
+    })
+}
+
 /// The source as a PDF, on the paper it asks for (A4 otherwise), each page's
 /// footer its title and number — or the headers and footers its `\paper`
 /// sets — the copyright at the foot of the first; `title` for one its header

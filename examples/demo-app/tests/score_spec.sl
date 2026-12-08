@@ -5238,7 +5238,6 @@ describe("PDF", fn() {
   })
 
   test("a long piece gives as many pages as its A4 layout", fn() {
-    pending("bug #1267: the PDF fits its pages as LilyPond does (fit_pages), the A4 view does not")
     src = "\\relative c'' { " + ("c8 d e f g a b c | c b a g f e d c | " * 120) + "}"
     pages = score_pages(src, {"width": 600})["engraved"]["pages"].length
     assert(score_pdf(src).includes?("/Count " + str(pages)))

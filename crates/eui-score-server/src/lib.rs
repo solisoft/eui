@@ -15,13 +15,20 @@
 //!
 //! | `fn` | request | `ok` |
 //! |---|---|---|
-//! | `layout` | `src`, `width` (staff spaces), `layout` | what `eui_score_layout` reads: systems, pages, height, width, left, paper; or `{"error": …}` |
+//! | `layout` | `src`, `width` (staff spaces), `layout` | what `eui_score_layout` reads: systems, pages, height, width, left, paper, and with `"fit": true` in `layout` the `sheet`; or `{"error": …}` |
 //! | `bands` | `src`, `width`, `layout`, `sp`, `page`, `total` | `[{y, h, paths, ranges}]`, a path `[1, x, y, w, h]` or `[5, cmd, args…]` |
 //! | `midi` | `src`, `bpm`, `beat`, `program` | the file's bytes |
 //! | `pdf` | `src`, `title` | the A4 PDF |
 //! | `protocol` | `src` | the EUI protocol a client needs for it, or null |
 //! | `picture` | `src`, `a4`, `width` (px), `sp`, `page_h`, `page_index` | `{height, bands}`: the score drawn for a client too old to engrave it |
 //! | `parse` | `src` | what the source says, for an editor to read back: `{header, staves, groups, events}`, or `{"error": …}` |
+//!
+//! `"fit": true` in a `layout` lays the score out as `pdf` prints it, on the
+//! paper its source asks for, a little smaller when that saves a page
+//! (`eui_score::fit_pages`): `width` and the rest of `layout` are then not
+//! read, and `layout` answers the `sheet` it is laid on, in staff spaces —
+//! `{w, h, left, right, top, bottom, indent, foot}` — for a view that
+//! shows the PDF's pages. `bands` with the same `layout` draws them.
 //!
 //! `eui_abi` says which version of this door a module speaks.
 
@@ -45,7 +52,7 @@ const KEPT: usize = 16;
 
 struct Kept {
     order: VecDeque<String>,
-    map: HashMap<String, Arc<Engraved>>,
+    map: HashMap<String, (Arc<Engraved>, Option<eui_score::Paper>)>,
 }
 
 fn kept() -> &'static Mutex<Kept> {
@@ -76,14 +83,31 @@ fn key_of(src: &str, width: f64, l: &Layout) -> String {
     format!("{width}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{src}", l.page_h, l.top, l.bottom, l.left, l.indent, l.gap, l.even_pages, l.systems_per_page, l.head_room)
 }
 
+/// `"fit": true` in a request's `layout`.
+fn fits(v: Option<&Value>) -> bool {
+    v.and_then(|v| v.get("fit")).and_then(Value::as_bool).unwrap_or(false)
+}
+
 fn engraving(src: &str, width: f64, layout: &Layout) -> Result<Arc<Engraved>, String> {
-    let key = key_of(src, width, layout);
+    kept_or(key_of(src, width, layout), || Ok((eui_score::engrave(src, width, layout).map_err(|e| e.message)?, None))).map(|(eng, _)| eng)
+}
+
+/// The score as `pdf` prints it, with its sheet (`"fit": true`).
+fn fitted(src: &str) -> Result<(Arc<Engraved>, Option<eui_score::Paper>), String> {
+    kept_or(format!("fit|{src}"), || {
+        let (eng, paper) = eui_score::engrave_fitted(src).map_err(|e| e.message)?;
+        Ok((eng, Some(paper)))
+    })
+}
+
+fn kept_or(key: String, make: impl FnOnce() -> Result<(Engraved, Option<eui_score::Paper>), String>) -> Result<(Arc<Engraved>, Option<eui_score::Paper>), String> {
     if let Ok(k) = kept().lock() {
         if let Some(hit) = k.map.get(&key) {
             return Ok(hit.clone());
         }
     }
-    let eng = Arc::new(eui_score::engrave(src, width, layout).map_err(|e| e.message)?);
+    let (eng, paper) = make()?;
+    let eng = (Arc::new(eng), paper);
     if let Ok(mut k) = kept().lock() {
         if !k.map.contains_key(&key) {
             k.order.push_back(key.clone());
@@ -131,10 +155,14 @@ fn bars_json(bars: &[eui_score::measure::Bar], range: std::ops::Range<usize>) ->
 /// `width_ss` and `layout`, which the host adds from the request.
 fn layout(req: &Value) -> Result<Value, String> {
     let src = text(req, "src")?;
-    let width = num(req.get("width")).ok_or("eui-score-server: layout needs a width")?;
-    let l = layout_of(req.get("layout"));
-    let eng = match engraving(src, width, &l) {
-        Ok(eng) => eng,
+    let made = if fits(req.get("layout")) {
+        fitted(src)
+    } else {
+        let width = num(req.get("width")).ok_or("eui-score-server: layout needs a width")?;
+        engraving(src, width, &layout_of(req.get("layout"))).map(|eng| (eng, None))
+    };
+    let (eng, sheet) = match made {
+        Ok(made) => made,
         Err(message) => return Ok(json!({ "error": message })),
     };
     let systems: Vec<Value> = eng
@@ -159,14 +187,21 @@ fn layout(req: &Value) -> Result<Value, String> {
         })
         .collect();
     let pages: Vec<Value> = eng.pages.iter().map(|pg| json!({ "index": pg.index })).collect();
-    Ok(json!({
+    let mut answer = json!({
         "systems": systems,
         "pages": pages,
         "height": eng.height,
         "width": eng.width,
         "left": eng.left,
         "paper": eng.paper,
-    }))
+    });
+    if let (Some(sheet), Some(m)) = (sheet, answer.as_object_mut()) {
+        m.insert(
+            "sheet".into(),
+            json!({"w": sheet.w, "h": sheet.h, "left": sheet.left, "right": sheet.right, "top": sheet.top, "bottom": sheet.bottom, "indent": sheet.indent, "foot": sheet.foot()}),
+        );
+    }
+    Ok(answer)
 }
 
 /// A path as the host's canvases take it, without its ink, which the host
@@ -220,7 +255,7 @@ fn bands(req: &Value) -> Result<Value, String> {
     let sp = num(req.get("sp")).ok_or("eui-score-server: bands needs px a staff space")?;
     let page = num(req.get("page")).unwrap_or(0.0).max(0.0) as usize;
     let total = num(req.get("total")).unwrap_or(0.0) as i64;
-    let eng = engraving(src, width, &l)?;
+    let eng = if fits(req.get("layout")) { fitted(src)?.0 } else { engraving(src, width, &l)? };
     Ok(bands_json(&eui_score::bands(&eng, sp, page, total).map_err(|e| e.message)?))
 }
 

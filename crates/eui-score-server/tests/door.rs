@@ -168,3 +168,29 @@ fn parse_refuses_what_the_engraver_refuses_as_layout_does() {
     let read = ok(json!({"fn": "parse", "src": r"{ c'4 \nonsense }"}));
     assert!(read["error"].as_str().is_some_and(|e| e.contains("nonsense")), "{read}");
 }
+
+/// lang #1267: a view of the A4 pages lays the score out as the PDF prints
+/// it, set smaller when that saves a page, and draws those pages.
+#[test]
+fn a_fitted_layout_has_the_pdfs_pages_and_its_sheet() {
+    let long = format!("\\relative c'' {{ {} }}", "c8 d e f g a b c | c b a g f e d c | ".repeat(120));
+    let long = long.as_str();
+    let (eng, paper) = eui_score::engrave_fitted(long).unwrap();
+    let a4 = eui_score::Paper::a4();
+    let greedy = ok(json!({"fn": "layout", "src": long, "width": a4.line_w(),
+        "layout": {"page_h": a4.h, "top": a4.top, "bottom": a4.bottom, "left": a4.left, "indent": a4.indent, "gap": 12.0}}));
+    let fitted = ok(json!({"fn": "layout", "src": long, "layout": {"fit": true}}));
+    assert_eq!(fitted["pages"].as_array().unwrap().len(), eng.pages.len());
+    assert!(
+        eng.pages.len() < greedy["pages"].as_array().unwrap().len(),
+        "fitted {} pages, greedy {}",
+        eng.pages.len(),
+        greedy["pages"].as_array().unwrap().len()
+    );
+    assert_eq!(fitted["sheet"]["w"].as_f64().unwrap(), paper.w);
+    assert_eq!(fitted["sheet"]["h"].as_f64().unwrap(), paper.h);
+    assert!(greedy.get("sheet").is_none());
+    let last = eng.pages.len() - 1;
+    let bands = ok(json!({"fn": "bands", "src": long, "layout": {"fit": true}, "sp": 2.0, "page": last, "total": 0}));
+    assert!(!bands.as_array().unwrap().is_empty());
+}
