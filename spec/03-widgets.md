@@ -30,6 +30,7 @@ shipping a new client, and that price is deliberate.
 | `video` | A moving picture, referenced by BLAKE3 hash in the `src` prop | — | — | — |
 | `scene` | A 3D picture, drawn by a program the server names (§1.2) | — | — | yes |
 | `score` | Music, engraved by the client from the LilyPond source in the `src` prop (§1.4). Protocol 9 | — | — | yes |
+| `math` | A formula, typeset by the client from the LaTeX-subset source in the `src` prop (§1.5). Draft: no protocol number yet | — | — | yes |
 
 An inert kind MUST carry no text, props or handlers; a leaf kind MUST have
 no children. Both are decoder errors ([`02-wire-format.md`](02-wire-format.md)
@@ -1056,6 +1057,115 @@ endless page of all 37 systems, 14 371 paths of which most are below the
 window (`the_largest_piece_is_engraved_inside_a_frame`, measured on the
 build machine, 2026-10-17). A page that long is a reason to set
 `page_height`.
+
+### 1.5 `math`
+
+Status of this section: **draft** (lang #1261). Nothing implements it yet; the
+protocol number is reserved here and assigned when the first client ships it.
+
+A `math` node is a formula the **client** typesets. As with a `score` (§1.4),
+the server sends the source and nothing else: no paths, no positions. The
+client sets it with the engine the catalogue uses — the `eui-math` crate —
+and draws what it computes. The same crate, compiled into the server, gives
+the catalogue's `math()` its paths for an older client and gives a PDF its
+SVG, so a formula is one picture on a screen, in a fallback and on paper.
+
+| Prop | Value | Meaning |
+|---|---|---|
+| `src` | `Str`, at most 4 KiB | The formula, in the LaTeX subset below, without `$` delimiters. Required: a `math` without it draws nothing |
+| `display` | `Bool` | `true` sets it as a block (`\displaystyle`: limits above and below `\sum`, full-size fractions); `false` as part of a line of text (`\textstyle`). Absent is `false` |
+| `size` | number, px | The font size: the height of the em the formula is set in. Absent is the size of a `text` node's default style, with the viewer's font scale applied (05 §5) |
+| `colour` | colour | The ink. Absent is `text.default` |
+
+**Size and baseline.** A `math` node's width and height are intrinsic: the
+formula's ink box, `width × (height + depth)`. It reports its **baseline**,
+`height` down from its top (04 §3), so that a `row` aligning on baselines (04 §4.5)
+sets an inline formula on the line of the text around it. A client MUST
+typeset again when `src`, `display` or `size` changes, and MUST NOT when only
+`colour` does.
+
+**What is drawn** is rectangles and non-zero fills (§1.1, kinds `1` and `5`):
+the glyph outlines of the font below, at their positions, and rules (a
+fraction bar, a radical's overbar) as rectangles. A client and the
+catalogue draw the same paths for the same `src`, `display` and `size`;
+`eui-math`'s golden tests hold them to a hundredth of a pixel.
+
+#### 1.5.1 The font
+
+One font, embedded in `eui-math`: **STIX Two Math** (SIL Open Font Licence
+1.1). Its OpenType `MATH` table gives every metric the layout reads —
+`MathConstants` (axis height, fraction gaps and shifts, radical gaps,
+script shifts and scale-downs), the italic corrections and top-accent
+attachments of `MathGlyphInfo`, and the size variants and glyph
+assemblies of `MathVariants` that stretch delimiters, radicals and arrows.
+No metric is hard-coded where the table gives one. Only the glyphs the
+subset can reach are kept, so the embedded font stays under 600 KiB.
+
+#### 1.5.2 What the source may say
+
+The subset is what a document writer types most often. Anything outside it
+is refused (§1.5.3), never ignored or drawn as text.
+
+| Construct | Source | Notes |
+|---|---|---|
+| Letters, digits, operators | `a`, `2`, `+ - = < > ( ) [ ] / , ; : ! ' \|` | Letters in math italic, digits upright; spacing by TeX's atom classes (ord, op, bin, rel, open, close, punct, inner), `\,` `\:` `\;` `\!` `\quad` `\qquad` explicit |
+| Groups | `{ … }` | |
+| Superscript, subscript | `x^2`, `x_i`, `x_i^2`, `x^{n+1}` | Both on one base set as one script pair |
+| Fraction | `\frac{a}{b}`, `\dfrac`, `\tfrac` | Nested fractions step down one style |
+| Binomial | `\binom{n}{k}` | |
+| Root | `\sqrt{x}`, `\sqrt[3]{x}` | The radical stretches by `MathVariants` |
+| Big operators | `\sum \prod \int \iint \oint \bigcup \bigcap \lim \max \min \sup \inf` | Limits above and below in display style, as scripts in text style; `\limits` / `\nolimits` |
+| Function names | `\sin \cos \tan \log \ln \exp \det \dim \ker`, `\operatorname{name}` | Upright, with operator spacing |
+| Greek | `\alpha` … `\omega`, `\Gamma` … `\Omega`, `\varepsilon \vartheta \varphi` | |
+| Symbols | `\infty \partial \nabla \pm \mp \times \cdot \div \le \ge \ne \approx \equiv \sim \propto \in \notin \subset \subseteq \cup \cap \forall \exists \to \rightarrow \leftarrow \Rightarrow \Leftrightarrow \mapsto \ldots \cdots` | |
+| Accents | `\hat \bar \vec \dot \ddot \tilde`, `\overline{…}`, `\underline{…}` | Placed by the top-accent attachment |
+| Delimiters | `\left( … \right)`, with `( ) [ ] \{ \} \| \langle \rangle .` | Stretched to the content by size variants, then assembly |
+| Matrices | `\begin{matrix}`, `pmatrix`, `bmatrix`, `vmatrix`, `cases`; `&` and `\\` | Columns centred (`cases`: left), at most 16 × 16 |
+| Text | `\text{…}` | Upright, in the theme's body face, not the math font |
+| Styles | `\mathrm \mathbf \mathit \mathbb \mathcal` | Over letters and digits only |
+
+Out of scope for this version, refused with their name: user macros
+(`\newcommand`, `\def`), `\begin{align}` and other multi-line environments,
+`\color`, `\href`, arbitrary Unicode outside the font's math alphabet.
+
+#### 1.5.3 Errors
+
+A source outside the subset is refused with one message that names what and
+where: `math: unknown command \foo (at character 12)`,
+`math: missing } (at character 30)`. A client draws a refused formula as its
+source in `danger.base`, in the body face, and reports nothing; the
+catalogue's `math()` throws the message, as `score()` does.
+
+#### 1.5.4 Limits
+
+The source is at most 4 KiB; groups nest at most 32 deep; a matrix is at most
+16 × 16; a formula is at most 4096 glyphs. Past any of these the formula is
+refused as above. Typesetting is linear in the source and runs where the decoder runs, never
+on the window's thread, as a score's engraving does (10 §1, *Scores*); the
+line to hold is the largest formula the limits allow, typeset in under 4 ms,
+and 10 records it once measured.
+
+#### 1.5.5 The server side
+
+- The catalogue's `math(src, opts)` answers a `math` node for a client of
+  the protocol that has it, and for an older one the same paths as a
+  `canvas`, set on the server by `eui-math` (as `score()` falls back).
+- `math_svg(src, opts)` answers `{svg, width, height, depth}`: the formula
+  as SVG paths, in pt at `opts["size"]`, and its depth below the baseline, so
+  a PDF template sets it inline on the baseline of its paragraph or as a
+  block. The PDF stays vector.
+- Both run in the engraver module of §1.4's server door, as functions of its
+  own (`"fn": "math"`), so a fix ships with an application's module pin.
+
+#### 1.5.6 Conformance
+
+`eui-math` ships golden tests over a reference set — nested fractions,
+combined scripts, roots with an index, sums and integrals with limits in
+both styles, stretched delimiters, the four matrix kinds, `cases`, accents
+over italic letters — each checked against the paths the crate drew when the
+set was accepted, to a hundredth of a pixel, and once by eye against
+LaTeX's rendering of the same source. 09 will list the set when the crate
+lands.
 
 ## 3. Focus and keyboard
 
