@@ -24,6 +24,15 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- **Protocol 12: a formula the client typesets** (lang #1307). A `math`
+  node (`0x13`, 03 §1.5) carries its source in `src` with `display`,
+  `size` and `colour`; the client sets it with `eui-math` and draws
+  exactly the catalogue's paths. Its box is the formula's ink box and its
+  baseline the formula's, so a `row` on baselines sets it in a line of
+  text; a new `colour` repaints without typesetting again. The largest
+  formula the limits allow typesets in 0.35 ms (10 §1, *Formulas*). A
+  session below 12 is sent the canvas, so nothing is refused. The
+  workspace is 0.12.0, the minor being the protocol.
 - Formulas (lang #1261): `eui-math` typesets a subset of LaTeX with STIX
   Two Math, by TeX's rules and the font's `MATH` metrics — scripts,
   fractions, roots, big operators with limits, stretched delimiters,

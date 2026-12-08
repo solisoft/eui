@@ -134,6 +134,9 @@ pub mod instance;
 /// neither; see `has_pins` in `build.rs`.
 #[cfg(has_pins)]
 pub mod manifest;
+/// The evdev scancode behind a winit physical key: what the window's own
+/// keyboard state is asked about.
+pub mod math;
 pub mod mesh;
 pub mod nfc;
 /// A session over the process's standard input and output (01 §7), for an
@@ -142,8 +145,6 @@ pub mod nfc;
 pub mod pipe;
 pub mod place;
 pub mod sandbox;
-/// The evdev scancode behind a winit physical key: what the window's own
-/// keyboard state is asked about.
 pub mod scancode;
 pub mod score;
 #[cfg(has_native_net)]

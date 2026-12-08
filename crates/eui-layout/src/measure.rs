@@ -47,6 +47,14 @@ pub trait TextMeasurer {
     fn score_height(&mut self, _score: &eui_tree::ScoreProps<'_>, _width: f32) -> f32 {
         0.0
     }
+
+    /// A `math`'s box (spec 03 §1.5): its width, its height above the
+    /// baseline and its depth below it, px. The client typesets the
+    /// formula, so it is the one who knows; `None` — the default, and a
+    /// refused formula — takes no room.
+    fn math_box(&mut self, _math: &eui_tree::MathProps<'_>) -> Option<(f32, f32, f32)> {
+        None
+    }
 }
 
 /// A fixed-pitch measurer: every character is `0.6 × size` wide, wrapping is

@@ -157,6 +157,8 @@ pub struct Session {
     /// The `score` nodes (03 §1.4), likewise: the client engraves each, and
     /// reports on each, without walking the tree to find them.
     scores: Vec<NodeIx>,
+    /// The `math` nodes (03 §1.5): the client typesets each.
+    maths: Vec<NodeIx>,
     /// The nodes with a `wake` handler (06 §1.1), likewise.
     wakers: Vec<NodeIx>,
     /// Nodes carrying a `location` handler, so the driver does not walk the
@@ -215,6 +217,7 @@ impl Session {
             exits: Vec::new(),
             media: Vec::new(),
             scores: Vec::new(),
+            maths: Vec::new(),
             wakers: Vec::new(),
             locators: Vec::new(),
             players: Vec::new(),
@@ -424,6 +427,35 @@ impl Session {
         &self.scores
     }
 
+    /// The `math` nodes in the tree (03 §1.5).
+    pub fn maths(&self) -> &[NodeIx] {
+        &self.maths
+    }
+
+    /// What sets a `math` (spec 03 §1.5): its source, its style and its size
+    /// (`default_size` when it names none, the size of the text around it).
+    /// `None` for a node that is not a `math` or carries no `src`, which
+    /// draws nothing.
+    pub fn math_props(&self, ix: NodeIx, default_size: f32) -> Option<MathProps<'_>> {
+        let node = self.arena.get(ix)?;
+        if node.kind != NodeKind::Math {
+            return None;
+        }
+        let k = &self.known;
+        let prop = |a: Option<u32>| a.and_then(|a| node.prop(a));
+        let src = match prop(k.src)? {
+            Value::Str(s) => s.as_str(),
+            Value::Atom(id) => self.atom(*id)?,
+            _ => return None,
+        };
+        let size = match prop(k.size) {
+            Some(Value::Int(n)) => Some(*n as f32),
+            Some(Value::Float(f)) => Some(*f as f32),
+            _ => None,
+        };
+        Some(MathProps { src, display: matches!(prop(k.display), Some(Value::Bool(true))), size: size.filter(|v| v.is_finite() && *v > 0.0).unwrap_or(default_size) })
+    }
+
     /// The nodes with a `wake` handler (06 §1.1).
     pub fn wakers(&self) -> &[NodeIx] {
         &self.wakers
@@ -444,6 +476,7 @@ impl Session {
         let arena = &self.arena;
         self.media.retain(|ix| arena.get(*ix).is_some_and(|n| n.id != 0));
         self.scores.retain(|ix| arena.get(*ix).is_some_and(|n| n.id != 0));
+        self.maths.retain(|ix| arena.get(*ix).is_some_and(|n| n.id != 0));
         self.wakers.retain(|ix| arena.get(*ix).is_some_and(|n| n.id != 0));
         self.locators.retain(|ix| arena.get(*ix).is_some_and(|n| n.id != 0));
         self.players.retain(|ix| arena.get(*ix).is_some_and(|n| n.id != 0));
@@ -1422,6 +1455,9 @@ impl Session {
             if flat.kind == NodeKind::Score {
                 self.scores.push(ix);
             }
+            if flat.kind == NodeKind::Math {
+                self.maths.push(ix);
+            }
             if wakes {
                 self.wakers.push(ix);
             }
@@ -1545,6 +1581,17 @@ pub struct ScoreProps<'a> {
     pub page_index: u32,
 }
 
+/// What sets a `math` (spec 03 §1.5).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MathProps<'a> {
+    /// The formula, in the LaTeX subset.
+    pub src: &'a str,
+    /// Set as a block (`\displaystyle`) rather than in a line of text.
+    pub display: bool,
+    /// The em, px.
+    pub size: f32,
+}
+
 /// The atom ids of the names the client reads per node, as far as the
 /// server has defined them: a painter asking for a text node's `spans`
 /// three thousand times a frame asks a field, not a hash table.
@@ -1650,6 +1697,10 @@ pub struct WellKnown {
     pub marks: Option<u32>,
     /// A score's items drawn in `accent.base`: a playhead.
     pub lit: Option<u32>,
+    /// A `math` set as a block (spec 03 §1.5).
+    pub display: Option<u32>,
+    /// A `math`'s em, px.
+    pub size: Option<u32>,
     /// A score's ink.
     pub colour: Option<u32>,
 }
@@ -1700,6 +1751,8 @@ impl WellKnown {
             "page_index" => &mut self.page_index,
             "marks" => &mut self.marks,
             "lit" => &mut self.lit,
+            "display" => &mut self.display,
+            "size" => &mut self.size,
             "colour" => &mut self.colour,
             _ => return,
         };

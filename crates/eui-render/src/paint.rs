@@ -684,7 +684,9 @@ pub struct Scene<'a> {
     /// Each `score` the client engraved (03 §1.4), by node id: the page it
     /// draws as canvas paths (§1.1, kinds `1` and `5`), already in their
     /// colours. A score absent from it paints its background and nothing
-    /// else — one whose source was refused, or not yet engraved.
+    /// else — one whose source was refused, or not yet engraved. Each
+    /// `math` the client typeset (§1.5) is here too, by its node id, the
+    /// same way.
     pub scores: &'a [(u32, std::sync::Arc<Vec<Value>>)],
 }
 
@@ -1434,7 +1436,7 @@ impl Painter<'_, '_> {
                 self.push(q);
             }
             NodeKind::Canvas => self.canvas(node, rect, &style, opacity),
-            NodeKind::Score => {
+            NodeKind::Score | NodeKind::Math => {
                 if let Some((_, paths)) = self.scene.scores.iter().find(|(id, _)| *id == node.id) {
                     let paths = std::sync::Arc::clone(paths);
                     self.draw_paths(&paths, rect, &style, opacity);

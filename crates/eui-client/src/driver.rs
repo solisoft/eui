@@ -1431,7 +1431,14 @@ pub struct Driver {
     /// Spec 03 §1.4: the engravings of the session's scores, made here and
     /// not on the server.
     scores: crate::score::Scores,
-    /// Each score's page as the painter draws it, by node id.
+    /// Spec 03 §1.5: the formulas of the session's `math` nodes, set here
+    /// and not on the server.
+    maths: crate::math::Maths,
+    /// What each formula's paths were built from — the formula and its
+    /// colour — so a frame that changed neither builds nothing.
+    math_painted: HashMap<u32, (usize, u64)>,
+    /// Each score's page as the painter draws it, by node id, and each
+    /// formula's paths (03 §1.5) the same way.
     score_paint: Vec<(u32, Arc<Vec<Value>>)>,
     /// What each of those was built from — the engraving, the page and what
     /// colours it — so a frame that changed none of it builds nothing.
@@ -1771,6 +1778,8 @@ impl Driver {
             desktop_mode: None,
             windows: HashMap::new(),
             scores: crate::score::Scores::default(),
+            maths: crate::math::Maths::default(),
+            math_painted: HashMap::new(),
             score_paint: Vec::new(),
             score_painted: HashMap::new(),
             score_infos: HashMap::new(),
@@ -2060,6 +2069,12 @@ impl Driver {
     /// that was redrawn from one that was engraved again.
     pub fn scores_engraved(&self) -> u64 {
         self.scores.engraved
+    }
+
+    /// Formulas typeset in this session (03 §1.5): how a test tells a
+    /// formula that was redrawn from one that was set again.
+    pub fn maths_typeset(&self) -> u64 {
+        self.maths.typeset
     }
 
     /// The tree.
@@ -3420,7 +3435,7 @@ impl Driver {
 
     fn ensure_layout(&mut self) {
         if !self.layout_valid {
-            let mut measurer = Measurer { text: &mut self.text, assets: &self.assets, videos: &self.video_sizes, scores: &mut self.scores };
+            let mut measurer = Measurer { text: &mut self.text, assets: &self.assets, videos: &self.video_sizes, scores: &mut self.scores, maths: &mut self.maths };
             // The layout places a `position: pointer` panel where the hand is,
             // so it has to be told where that is before it walks — a chip shown
             // by the same hover that moved the pointer would otherwise land at
@@ -8358,6 +8373,8 @@ impl Driver {
         // engraving came to, for the server.
         let scored = self.settle_scores();
         self.pending.extend(scored);
+        // 03 §1.5: the formulas' paths for the painter.
+        self.settle_maths();
         if settled {
             let asked = self.window_events();
             self.pending.extend(asked);
@@ -9309,10 +9326,45 @@ impl Driver {
                 out.extend(self.emit(ix, EventKind::ScoreInfo, crate::score::info_payload(&engraving)));
             }
         }
-        self.score_paint.retain(|(n, _)| seen.contains(n));
+        // A formula's paths share the list (03 §1.5): `settle_maths` keeps
+        // those.
+        self.score_paint.retain(|(n, _)| seen.contains(n) || self.math_painted.contains_key(n));
         self.score_painted.retain(|n, _| seen.contains(n));
         self.score_infos.retain(|n, _| seen.contains(n));
         out
+    }
+
+    /// Spec 03 §1.5: each `math` node's formula as the painter draws it, in
+    /// its colour, built again only when the formula or the colour changed.
+    /// The formula is the one layout measured: the same props at the
+    /// node's own font size find it kept.
+    fn settle_maths(&mut self) {
+        let known = *self.session.atoms();
+        let mut seen: Vec<u32> = Vec::with_capacity(self.session.maths().len());
+        for ix in self.session.maths().to_vec() {
+            let Some(node) = self.session.node(ix) else { continue };
+            let id = node.id;
+            let ink = known.colour.and_then(|a| node.prop(a)).cloned().unwrap_or_else(|| Value::Str("text.default".into()));
+            let size = eui_layout::Style::resolve(&self.session.style_of(ix), &self.resolved).font.size;
+            let Some(formula) = self.session.math_props(ix, size).and_then(|p| self.maths.formula(&p)) else { continue };
+            seen.push(id);
+            let looks = {
+                use std::hash::{Hash as _, Hasher as _};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                format!("{ink:?}").hash(&mut h);
+                h.finish()
+            };
+            let built_from = (Arc::as_ptr(&formula) as usize, looks);
+            if self.math_painted.get(&id) != Some(&built_from) {
+                let paths = Arc::new(crate::math::paths(&formula, &ink));
+                self.score_paint.retain(|(n, _)| *n != id);
+                self.score_paint.push((id, paths));
+                self.math_painted.insert(id, built_from);
+            }
+        }
+        let scores = self.session.scores().iter().filter_map(|ix| self.session.node(*ix).map(|n| n.id)).collect::<Vec<_>>();
+        self.score_paint.retain(|(n, _)| seen.contains(n) || scores.contains(n));
+        self.math_painted.retain(|n, _| seen.contains(n));
     }
 
     /// Spec 06 §1.5: where in the music a press, a move while pressed or a
@@ -10073,6 +10125,7 @@ struct Measurer<'a> {
     assets: &'a AssetStore,
     videos: &'a HashMap<Hash, (f32, f32)>,
     scores: &'a mut crate::score::Scores,
+    maths: &'a mut crate::math::Maths,
 }
 
 impl TextMeasurer for Measurer<'_> {
@@ -10088,6 +10141,9 @@ impl TextMeasurer for Measurer<'_> {
     }
     fn score_height(&mut self, score: &eui_tree::ScoreProps<'_>, width: f32) -> f32 {
         self.scores.engraving(score, width).height(score.page_index)
+    }
+    fn math_box(&mut self, math: &eui_tree::MathProps<'_>) -> Option<(f32, f32, f32)> {
+        self.maths.formula(math).map(|f| crate::math::extent(&f))
     }
 }
 

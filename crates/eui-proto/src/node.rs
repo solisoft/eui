@@ -58,6 +58,9 @@ pub enum NodeKind {
     /// Music the client engraves from the LilyPond source in `src`
     /// (spec 03 §1.4). Leaf; protocol 9.
     Score = 0x12,
+    /// A formula the client typesets from the LaTeX-subset source in `src`
+    /// (spec 03 §1.5). Leaf; protocol 12.
+    Math = 0x13,
 }
 
 impl NodeKind {
@@ -82,6 +85,7 @@ impl NodeKind {
             0x10 => Ok(Self::Video),
             0x11 => Ok(Self::Scene),
             0x12 => Ok(Self::Score),
+            0x13 => Ok(Self::Math),
             _ => Err(DecodeError::UnknownTag("node kind")),
         }
     }
@@ -93,7 +97,7 @@ impl NodeKind {
 
     /// True for kinds that MUST NOT have children.
     pub const fn is_leaf(self) -> bool {
-        matches!(self, Self::Text | Self::Icon | Self::Spacer | Self::Divider | Self::Audio | Self::Video | Self::Scene | Self::Score)
+        matches!(self, Self::Text | Self::Icon | Self::Spacer | Self::Divider | Self::Audio | Self::Video | Self::Scene | Self::Score | Self::Math)
     }
 
     /// True for kinds that carry no text, props, or handlers.

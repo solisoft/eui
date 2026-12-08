@@ -39,6 +39,7 @@ the entire vocabulary the protocol can express.
 | `video` | A moving picture, decoded in the sandboxed worker |
 | `scene` | A 3D picture, drawn by a program the server names. Leaf, and behind a capability |
 | `score` | Music, engraved by the client from the LilyPond source the server sends. Leaf; protocol 9 |
+| `math` | A formula, typeset by the client from the LaTeX-subset source the server sends. Leaf; protocol 12 |
 
 Adding a kind is a protocol version bump. That is a deliberately high price,
 and it is why the list has to be argued down to what genuinely cannot be
@@ -146,6 +147,19 @@ says how many pages the music took and why a source was refused. A session
 below protocol 9 is sent the catalogue's paths instead, so nothing breaks
 for an older client. On the build machine, the score editor's Beethoven
 exposition is engraved and painted in 13 ms paged at 700 px and 16 ms on A4.
+
+## Formulas the client typesets
+
+`math` is the nineteenth kind (protocol 12). The server sends the formula's
+source in `src` — the LaTeX subset of the catalogue's `math()` — with
+`display`, `size` (px; absent, the node's font size) and `colour`, and the
+client sets it with `eui-math`, the engine the catalogue runs on a server,
+drawing the same rectangles and fills a `canvas` would have carried. The
+node is the formula's ink box and reports its baseline, so a `row` aligned
+on baselines sets a formula in a line of text. A new `colour` repaints
+without typesetting again; a source the engine refuses takes no room. A
+session below protocol 12 is sent the paths instead. The largest formula
+the limits allow, a 16 × 16 matrix of fractions, typesets in 0.35 ms.
 
 Without a session at all, a web page can show the same music read-only
 with `<eui-score>`: `crates/eui-score-web` is `eui-score` compiled to

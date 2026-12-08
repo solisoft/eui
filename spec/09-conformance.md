@@ -1339,3 +1339,37 @@ version 7) and a margin.
 - **A server applies what it can.** lang applies a `score_edit` entry by
   entry, ignoring one with an item, head or pitch out of range
   (`a_score_edit_is_applied_entry_by_entry`).
+
+## 14. Formulas — `crates/eui-client/tests/math.rs`, `crates/eui-math/tests`, lang `src/serve/eui/tree.rs`
+
+03 §1.5. The client typesets; the server sends the source.
+
+- **The kind is protocol 12.** `0x13` `math` round-trips through
+  `NodeKind` and is a leaf (`the_math_kind_round_trips_as_a_leaf`).
+- **The client draws what the catalogue draws.** A `math` is painted from
+  exactly the paths `eui_math::typeset` gives for its source, style and
+  size — the catalogue's own
+  (`a_formula_is_drawn_from_the_catalogues_paths`).
+- **Its box is the formula's ink box and its baseline the formula's**
+  (`a_formula_takes_its_ink_box_and_reports_its_baseline`), so a `row`
+  aligned on baselines sets it on the line of the text either side
+  (`a_row_on_baselines_sets_a_formula_on_the_line_of_its_text`).
+- **Without a `size`, it is set at its node's font size**, once, the same
+  for layout and paint (`a_formula_without_a_size_is_set_at_its_text_size`).
+- **Only what sets the formula typesets it again.** A new `colour`
+  repaints the kept formula; a new `src`, `display` or `size` sets it once
+  (`only_what_sets_the_formula_typesets_it_again`).
+- **A refusal takes no room and draws nothing**, and the source fixed is
+  drawn (`a_refused_formula_takes_no_room_and_draws_nothing`).
+- **The largest formula is inside its budget**: a 16 × 16 matrix of
+  fractions, 3.7 KiB, under 4 ms in a release build
+  (`the_largest_formula_is_typeset_inside_its_budget`).
+- **The engine's reference set** — nested fractions, combined scripts,
+  roots with an index, sums and integrals with limits in both styles,
+  stretched delimiters, the matrix kinds, `cases`, accents — is pinned to
+  the paths it drew when accepted (`crates/eui-math/tests/golden.rs`), and
+  each construct and refusal of the subset has its own test
+  (`crates/eui-math/tests/typeset.rs`).
+- **An older session is sent the picture.** lang sends a `math` to a
+  session below 12 as a canvas of the same paths
+  (`a_math_is_sent_as_a_canvas_before_12`).

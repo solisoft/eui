@@ -3,7 +3,7 @@
 Status: **normative** for §1–§3 (what the client implements); §4 is the
 catalogue contract for servers.
 
-## 1. The eighteen primitives
+## 1. The nineteen primitives
 
 The protocol can express exactly these node kinds. Every widget a person
 would name — button, dialog, table, date picker — is composed from them on
@@ -30,7 +30,7 @@ shipping a new client, and that price is deliberate.
 | `video` | A moving picture, referenced by BLAKE3 hash in the `src` prop | — | — | — |
 | `scene` | A 3D picture, drawn by a program the server names (§1.2) | — | — | yes |
 | `score` | Music, engraved by the client from the LilyPond source in the `src` prop (§1.4). Protocol 9 | — | — | yes |
-| `math` | A formula, typeset by the client from the LaTeX-subset source in the `src` prop (§1.5). Draft: no protocol number yet | — | — | yes |
+| `math` | A formula, typeset by the client from the LaTeX-subset source in the `src` prop (§1.5). Protocol 12 | — | — | yes |
 
 An inert kind MUST carry no text, props or handlers; a leaf kind MUST have
 no children. Both are decoder errors ([`02-wire-format.md`](02-wire-format.md)
@@ -1060,8 +1060,8 @@ build machine, 2026-10-17). A page that long is a reason to set
 
 ### 1.5 `math`
 
-Status of this section: **draft** (lang #1261). Nothing implements it yet; the
-protocol number is reserved here and assigned when the first client ships it.
+Protocol 12 (lang #1261, #1307). A session below 12 is sent the canvas the
+catalogue's `math()` draws for the same source (§1.5.5): nothing is refused.
 
 A `math` node is a formula the **client** typesets. As with a `score` (§1.4),
 the server sends the source and nothing else: no paths, no positions. The
@@ -1135,9 +1135,10 @@ Out of scope for this version, refused with their name: user macros
 
 A source outside the subset is refused with one message that names what and
 where: `math: unknown command \foo (at character 12)`,
-`math: missing } (at character 30)`. A client draws a refused formula as its
-source in `danger.base`, in the body face, and reports nothing; the
-catalogue's `math()` throws the message, as `score()` does.
+`math: missing } (at character 30)`. The catalogue's `math()` throws the
+message on the server, as `score()` does, so a view never sends such a
+source; a client that meets one in a hand-written tree gives the node no
+room, draws nothing and reports nothing.
 
 #### 1.5.4 Limits
 
@@ -1145,14 +1146,17 @@ The source is at most 4 KiB; groups nest at most 32 deep; a matrix is at most
 16 × 16; a formula is at most 4096 glyphs. Past any of these the formula is
 refused as above. Typesetting is linear in the source and runs where the decoder runs, never
 on the window's thread, as a score's engraving does (10 §1, *Scores*); the
-line to hold is the largest formula the limits allow, typeset in under 4 ms,
-and 10 records it once measured.
+line to hold is the largest formula the limits allow, typeset in under 4 ms
+(10 §1, *Formulas*).
 
 #### 1.5.5 The server side
 
-- The catalogue's `math(src, opts)` answers a `math` node for a client of
-  the protocol that has it, and for an older one the same paths as a
-  `canvas`, set on the server by `eui-math` (as `score()` falls back).
+- A view writes a `math` node — the catalogue's `math(src, opts)` answers
+  one — and the server sends a session below 12 the same formula as a
+  `canvas` of the paths `eui-math` sets on the server, `width` ×
+  (`height` + `depth`) px, as it sends a `score` (lang
+  `src/serve/eui/tree.rs`). Without a `size` the server sets it at 16 px,
+  the body size: an older client cannot say what it laid the node out at.
 - `math_svg(src, opts)` answers `{svg, width, height, depth}`: the formula
   as SVG paths, in pt at `opts["size"]`, and its depth below the baseline, so
   a PDF template sets it inline on the baseline of its paragraph or as a
@@ -1167,8 +1171,8 @@ combined scripts, roots with an index, sums and integrals with limits in
 both styles, stretched delimiters, the four matrix kinds, `cases`, accents
 over italic letters — each checked against the paths the crate drew when the
 set was accepted, to a hundredth of a pixel, and once by eye against
-LaTeX's rendering of the same source. 09 will list the set when the crate
-lands.
+LaTeX's rendering of the same source. 09 §14 lists the tests a client is
+held to.
 
 ## 3. Focus and keyboard
 

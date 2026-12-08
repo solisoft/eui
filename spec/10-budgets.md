@@ -111,6 +111,18 @@ exposition, thirteen staves — engraved and painted inside a frame at 30 Hz,
 One endless page of the whole piece is 77 ms and is not held to it: its
 14 371 paths are the size of the piece, not of what is on screen.
 
+### Formulas — typeset by the client
+
+A `math` (03 §1.5) is typeset where the decoder runs and kept until its
+`src`, `display` or `size` changes: a new `colour` repaints the formula
+kept. Its source is refused past 4 KiB, its groups past 32 deep, a matrix
+past 16 × 16 and a formula past 4 096 glyphs. The line held is the largest
+formula those limits allow — a 16 × 16 matrix of fractions, 3.7 KiB —
+typeset in under **4 ms**: 0.35 ms when measured, and 2.1 ms laid out and
+painted with its page (`the_largest_formula_is_typeset_inside_its_budget`,
+release build, 2026-12-08). The engine and its glyph table add 440 KiB to a
+client, inside the 12 MB above.
+
 ### Scenes — measured where it can be, named where it cannot
 
 A `scene` (03 §1.2) is the one node that can ask the client for an unbounded

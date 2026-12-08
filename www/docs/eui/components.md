@@ -105,9 +105,9 @@ Eight keys, all optional but `k`:
 | `key` | string | Identity for the diff. Keyed children are matched by key and **moved**, not rebuilt |
 | `intern` | bool | Put this text in the atom table instead of inline. Only for short strings that repeat — see *Interning* |
 
-### The eighteen kinds
+### The nineteen kinds
 
-Fourteen primitives, the two the media work added, `scene`, and `score`. The set is
+Fourteen primitives, the two the media work added, `scene`, `score` and `math`. The set is
 closed: adding one is a protocol version bump, which is the deliberately high
 price that keeps the catalogue below a library rather than a client release.
 
@@ -1313,8 +1313,10 @@ SVG paths in pt (`size`, default 12), its baseline `height` from the top. A
 PDF template sets it on the baseline of its paragraph or as a block, and stays
 vector.
 
-The spec names a `math` node the client typesets itself from the source
-(03 §1.5, a draft): until a client ships it, `math()` sends the paths.
+A client of protocol 12 typesets a formula itself (03 §1.5): a view writes
+`{"k": "math", "p": {"src": "…", "display": true, "size": 20}}` and the
+server sends the source alone, or, to a session below 12, the same paths as
+a canvas. Without a `size` the client sets it at the node's own font size.
 
 ## The dev bar
 

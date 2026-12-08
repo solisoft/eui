@@ -2697,6 +2697,15 @@ fetches and the build it stamps. It imports the element from an inline
 module, so a reader who arrives by a link — the site swaps `<body>` —
 gets the scores drawn too.
 
+**And formulas the client typesets** (2026-12-08, protocol 12). A `math`
+node (03 §1.5) carries a formula's source; the client sets it with
+`eui-math` — STIX Two Math, TeX's rules, the font's `MATH` metrics — and
+draws exactly the paths the catalogue's `math()` sends an older session as
+a canvas. The node is the ink box and reports its baseline, so a row of
+text and formulas lines up; a new colour repaints the kept formula. Eight
+client tests (`crates/eui-client/tests/math.rs`); the largest formula the
+limits allow typesets in 0.35 ms in a release build.
+
 **And LilyPond as it is written** (2026-10-18, protocol 11). The engraver
 read the Soli engraver's subset and refused the rest, so a file found on
 Mutopia — variables, a `\global`, `\new Voice`, `\lyricsto` — was refused

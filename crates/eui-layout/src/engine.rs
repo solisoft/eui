@@ -860,6 +860,12 @@ impl Layout {
                 let h = f.session.score_props(ix).map_or(0.0, |p| f.text.score_height(&p, w));
                 (Size::new(w, h), None)
             }
+            // A formula's size is its ink box, and its baseline is where the
+            // text around it sits (03 §1.5, §4.5 here): the client typesets.
+            NodeKind::Math => match f.session.math_props(ix, st.font.size).and_then(|p| f.text.math_box(&p)) {
+                Some((w, h, d)) => (Size::new(w, h + d), Some(h)),
+                None => (Size::default(), None),
+            },
             NodeKind::Divider => (Size::new(1.0, 1.0), None),
             NodeKind::Scroll | NodeKind::List => {
                 let p = self.place_scroll(f, ix, st, inner_w, inner_h, true);

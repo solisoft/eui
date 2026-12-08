@@ -249,10 +249,11 @@ fn oversized_batch_is_rejected() {
 #[test]
 fn unknown_node_kinds_are_rejected() {
     assert_eq!(subtree_err(&leaf(0x00)), E::UnknownTag("node kind"));
-    // 0x12 is `score` (protocol 9), and decodes. The next one along does
+    // 0x13 is `math` (protocol 12), and decodes. The next one along does
     // not: the set is closed, and adding to it is a protocol version, which
     // is the price this test exists to keep charging.
-    assert_eq!(subtree_err(&leaf(0x13)), E::UnknownTag("node kind"));
+    assert!(Subtree::decode(&mut Reader::new(&leaf(0x13))).is_ok(), "math decodes");
+    assert_eq!(subtree_err(&leaf(0x14)), E::UnknownTag("node kind"));
     assert_eq!(subtree_err(&leaf(0xFF)), E::UnknownTag("node kind"));
 }
 

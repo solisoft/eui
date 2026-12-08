@@ -106,7 +106,11 @@ pub use writer::Writer;
 /// still spoken -- a manifest says the range it serves, a `Welcome` names
 /// the lower of the two ends, and an application that asked for nothing new
 /// goes on working with the clients it already had.
-pub const PROTOCOL_VERSION: u32 = 11;
+pub const PROTOCOL_VERSION: u32 = 12;
+// 12 is a formula the client typesets: the `math` kind (03 §1.5), its source
+// in `src` and `display`, `size`, `colour`, set by `eui-math` as the
+// catalogue's `math()` sets it. A session below 12 is sent the catalogue's
+// canvas where a view wrote a `math`: nothing is refused.
 // 11 is LilyPond as it is written: a `score`'s source may use what the
 // engraver reads beyond the catalogue's Soli one (03 §1.4) — variables and
 // `\new Voice`, `\lyricsto`, `\partial`, grace notes, the other clefs,
