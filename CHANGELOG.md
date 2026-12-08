@@ -22,6 +22,8 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-08
+
 ### Added
 
 - **The catalogue's `math()` answers a `math` node** (lang #1307): the
