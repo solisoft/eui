@@ -530,6 +530,24 @@ def score_parse(src)
   read
 end
 
+def math(src, opts = {})
+  set = math_set(src, opts)
+  canvas(int(Math.ceil(set["width"])), int(Math.ceil(set["height"] + set["depth"])), set["paths"])
+end
+
+def math_svg(src, opts = {})
+  set = math_set(src, opts.merge({"size": opts["size"] ?? 12}))
+  {"svg": set["svg"], "width": set["width"], "height": set["height"], "depth": set["depth"]}
+end
+
+def math_set(src, opts)
+  score_native("eui_math")
+  set = eui_math(src, {"display": opts["display"] ?? false, "size": opts["size"] ?? 16, "colour": opts["colour"] ?? "text.default"})
+  throw set["error"] unless set["error"].nil?
+
+  set
+end
+
 def score_native(name)
   throw "score: this server has no #{name}: it takes a Soli that runs eui-score" unless defined(name)
 end
@@ -5844,4 +5862,40 @@ describe("SVG, for a page and a PDF", fn() {
     check("which is the picture", Base64.decode(image["value"].split(",")[1]).starts_with?("<svg"), true)
   })
 
+})
+
+describe("formulas", fn() {
+  test("a formula is one canvas as large as its ink", fn() {
+    node = math("\\frac{a}{b}", {"display": true, "size": 20})
+    check("a canvas", node["k"], "canvas")
+    assert(node["s"]["width"] > 10)
+    assert(node["s"]["height"] > 30)
+    kinds = node["p"]["paths"].map { |path| path[0] }
+    assert(kinds.includes?(1))
+    assert(kinds.includes?(5))
+    check("in the ink asked for", node["p"]["paths"][0][1], "text.default")
+  })
+
+  test("display style sets limits above and below a sum", fn() {
+    inline = math("\\sum_{k=0}^n k", {"size": 20})
+    block = math("\\sum_{k=0}^n k", {"display": true, "size": 20})
+    assert(block["s"]["height"] > inline["s"]["height"])
+  })
+
+  test("a PDF gets SVG on the paragraph's baseline", fn() {
+    set = math_svg("e^{i\\pi} + 1 = 0")
+    assert(set["svg"].starts_with?("<svg"))
+    assert(set["height"] > 0)
+    assert(set["depth"] >= 0)
+  })
+
+  test("a source outside the subset is thrown with what and where", fn() {
+    message = try
+      math("x + \\foo")
+      ""
+    catch e
+      str(e)
+    end
+    assert(message.includes?("math: unknown command \\foo (at character 4)"))
+  })
 })
