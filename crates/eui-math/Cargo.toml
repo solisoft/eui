@@ -1,0 +1,13 @@
+[package]
+name = "eui-math"
+description = "EUI math: a LaTeX subset typeset into canvas fills and SVG, with the metrics of an OpenType math font — the engine behind the `math` node (spec 03 §1.5)."
+version.workspace = true
+edition.workspace = true
+license = "AGPL-3.0-or-later"
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

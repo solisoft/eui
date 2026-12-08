@@ -7,6 +7,7 @@
 
 #![allow(clippy::arithmetic_side_effects, clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
+mod math;
 mod smufl;
 
 use std::time::{Duration, Instant};
@@ -759,6 +760,32 @@ fn main() {
         };
         match smufl::probe(path, names) {
             Ok(text) => print!("{text}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if task == "math-bin" {
+        let Some(path) = std::env::args().nth(2) else {
+            eprintln!("usage: cargo run -p xtask -- math-bin <STIXTwoMath-Regular.otf> [out] > crates/eui-math/data/stix-math.bin");
+            std::process::exit(2);
+        };
+        match math::math_bin(&path) {
+            Ok(table) => {
+                use std::io::Write as _;
+                // A second argument names the file, for a run whose standard
+                // output is not this machine's (a remote build).
+                let written = match std::env::args().nth(3) {
+                    Some(out) => std::fs::write(&out, &table).map_err(|e| format!("{out}: {e}")),
+                    None => std::io::stdout().write_all(&table).map_err(|e| e.to_string()),
+                };
+                if let Err(e) = written {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
             Err(e) => {
                 eprintln!("{e}");
                 std::process::exit(1);

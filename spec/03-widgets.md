@@ -1097,9 +1097,12 @@ One font, embedded in `eui-math`: **STIX Two Math** (SIL Open Font Licence
 `MathConstants` (axis height, fraction gaps and shifts, radical gaps,
 script shifts and scale-downs), the italic corrections and top-accent
 attachments of `MathGlyphInfo`, and the size variants and glyph
-assemblies of `MathVariants` that stretch delimiters, radicals and arrows.
+assemblies of `MathVariants` that stretch delimiters, radicals and big
+operators.
 No metric is hard-coded where the table gives one. Only the glyphs the
-subset can reach are kept, so the embedded font stays under 600 KiB.
+subset can reach are kept, as a table `xtask math-bin` writes from the
+face (`crates/eui-math/data/stix-math.bin`, 230 KiB); the face itself never
+ships.
 
 #### 1.5.2 What the source may say
 
@@ -1121,7 +1124,7 @@ is refused (§1.5.3), never ignored or drawn as text.
 | Accents | `\hat \bar \vec \dot \ddot \tilde`, `\overline{…}`, `\underline{…}` | Placed by the top-accent attachment |
 | Delimiters | `\left( … \right)`, with `( ) [ ] \{ \} \| \langle \rangle .` | Stretched to the content by size variants, then assembly |
 | Matrices | `\begin{matrix}`, `pmatrix`, `bmatrix`, `vmatrix`, `cases`; `&` and `\\` | Columns centred (`cases`: left), at most 16 × 16 |
-| Text | `\text{…}` | Upright, in the theme's body face, not the math font |
+| Text | `\text{…}` | Upright, in the math font's own Latin, so a formula is one picture on a screen and on paper |
 | Styles | `\mathrm \mathbf \mathit \mathbb \mathcal` | Over letters and digits only |
 
 Out of scope for this version, refused with their name: user macros
