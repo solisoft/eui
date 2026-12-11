@@ -1,3 +1,4 @@
 [package]
 name = "eui-site"
 main = "app.sl"
+soli_version = "3.3.2"
