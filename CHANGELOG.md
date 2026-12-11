@@ -226,6 +226,13 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Changed
 
+- **The catalogue (`eui_builders*.sl`) and the three example apps are
+  written for Soli 3** (3.3.2): the ranges that left their end out are
+  written `a...b`, as Soli 3 reads `a..b` up to and including `b`. On
+  Soli 2.x they no longer parse; under Soli 3 the old ranges drew one item
+  too many — one more staff line, an extra dot, a key signature with an
+  accidental too many. `deploy-data.yml` installs and checks 3.3.2.
+
 - **Linux: OpenGL when Vulkan gives nothing.** The window still asks wgpu
   for the primary backends first; with no adapter among them (a virtual
   machine whose GPU is virgl, which speaks OpenGL only) it tries GL

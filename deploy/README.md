@@ -304,9 +304,10 @@ commit.
 The two workflows pin different versions today, and that is a state to get
 out of rather than a design: one server runs one `soli`.
 
-`deploy-data.yml` pins **2.2.1** and cannot go lower. The demo application
-asks for the `nfc` capability, and the first release whose `eui-proto`
-knows that bit is 2.2.1 — it pins eui `c5f19f3`. An older server refuses
-the application at boot with `eui_capabilities: unknown capability 'nfc'`,
-which is why the version is checked *before* the files are sent: finding
-out afterwards would mean the old code is gone too.
+`deploy-data.yml` pins **3.3.2** and cannot go below 3.0. The demo
+application is written for Soli 3: its ranges that leave their end out are
+`a...b`, which no 2.x release parses, and a 2.x server would refuse it at
+boot. (Before that the floor was 2.2.1, for the `nfc` capability: the
+first release whose `eui-proto` knows that bit — it pins eui `c5f19f3`.)
+The version is checked *before* the files are sent: finding out afterwards
+would mean the old code is gone too.

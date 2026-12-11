@@ -67,7 +67,11 @@ env:
   # capability 'scene'`. Which is why the version is checked before the
   # switch rather than hoped for. 2.2.1 before that, for `nfc` and the
   # `location` and `nfc_tag` event kinds, for the same reason.
-  SOLI_VERSION: "2.5.5"
+  #
+  # 3.3.2 since the catalogue and the demo app were migrated to Soli 3: a
+  # range that leaves its end out is written `a...b`, which 2.x does not
+  # parse. The server must be upgraded before the next deploy of this app.
+  SOLI_VERSION: "3.3.2"
   APP_DIR: examples/demo-app
 
 jobs:
