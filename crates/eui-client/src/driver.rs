@@ -963,6 +963,8 @@ impl Anim {
 /// The last list painted, and for how long it may be drawn again.
 #[derive(Debug, Clone)]
 struct Cached {
+    /// Clipping and culling depend on the target even when layout is unchanged.
+    target: (u32, u32),
     list: Arc<DrawList>,
     /// When it was painted: the list's own clock starts here, and the
     /// window measures its age from it.
@@ -8047,7 +8049,7 @@ impl Driver {
         self.take_decoded();
         if !self.touched && !dragging {
             if let Some(c) = &self.cached {
-                if c.until.is_none_or(|u| self.now < u) {
+                if c.target == (device_w, device_h) && c.until.is_none_or(|u| self.now < u) {
                     self.redraw = false;
                     // Due at its cadence, and no later than the list runs
                     // out: the settle, the timer or the report it is
@@ -8354,7 +8356,7 @@ impl Driver {
         list.repeat_until_ms = until.map_or(u32::MAX, |u| u32::try_from(u.saturating_duration_since(now).as_millis()).unwrap_or(u32::MAX));
         list.serial = next_serial();
         let list = Arc::new(list);
-        self.cached = (!cpu_owed).then(|| Cached { list: Arc::clone(&list), painted_at: now, until, cadence });
+        self.cached = (!cpu_owed).then(|| Cached { target: (device_w, device_h), list: Arc::clone(&list), painted_at: now, until, cadence });
         self.touched = false;
         list
     }

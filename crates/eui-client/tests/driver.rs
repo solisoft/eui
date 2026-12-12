@@ -2437,6 +2437,18 @@ fn a_move_that_changes_nothing_keeps_the_last_list() {
     assert!(!Arc::ptr_eq(&list, &after), "a move onto another node is a real paint");
 }
 
+#[test]
+fn a_new_device_target_replaces_the_cached_clip_even_without_an_input() {
+    let mut d = welcomed();
+    let first = d.paint(400, 100);
+    let taller = d.paint(400, 300);
+    assert_eq!(taller.clips.first(), Some(&[0, 0, 400, 300]));
+    assert_ne!(first.serial, taller.serial);
+    let narrower = d.paint(200, 300);
+    assert_eq!(narrower.clips.first(), Some(&[0, 0, 200, 300]));
+    assert_eq!(narrower.serial, d.paint(200, 300).serial);
+}
+
 /// A list with nothing moving in it is the frame until something reaches
 /// the driver: an expose, a chrome repainted beside an animating
 /// application, a window asked to draw for any reason of its own gets the

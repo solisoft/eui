@@ -275,6 +275,21 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Fixed
 
+- A change in the render target's pixel dimensions invalidates the client's
+  cached draw list. Content newly inside the clip appears immediately.
+- Opening and closing tag suggestions keeps the input focused while typing.
+- The mail example moves uploads out of the spool with `File.rename` and
+  gives same-name attachments distinct paths even within the same second.
+- Markdown code blocks work without the demo editor. The demo supplies
+  syntax highlighting and counts UTF-8 bytes so accents no longer shift
+  the colours. Cached documents distinguish spacing and emphasis fonts.
+- Navigation helpers preserve the rest of the state without requiring an
+  application-defined `set_key`.
+- MIDI export keeps fermatas in sync with the score editor's playhead
+  under Soli 3.
+- The catalogue check reports obsolete files and rejects unknown options
+  before writing. Use `--local` to limit it to this repository.
+
 - A window on macOS draws as soon as it opens, instead of staying empty
   until it was clicked or resized. Since wgpu 30 the Metal surface gives
   no texture while macOS reports the window occluded, which it still does

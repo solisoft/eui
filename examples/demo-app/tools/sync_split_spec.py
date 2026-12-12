@@ -199,6 +199,9 @@ SPECS = {
         "otp_apply",
     ],
     ROOT / "tests" / "catalogue_spec.sl": [
+        "nav_push",
+        "nav_pop",
+        "nav_top",
         "filter_at",
         "filter_edit",
         "filter_drop",

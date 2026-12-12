@@ -3700,7 +3700,9 @@ end
 # instrument (0, a piano) for a staff that names none. Several staves are a
 # format-1 file, a track each, its instrument its `midiInstrument`.
 def score_midi(src, opts = {})
-  return eui_score_midi(src, opts) if defined("eui_score_midi")
+  # The Soli 3 engraver stretches fermatas by a different duration. Keep
+  # the exported MIDI in sync with the editor playhead on those scores.
+  return eui_score_midi(src, opts) if defined("eui_score_midi") && !src.includes?("\\fermata")
 
   parsed = score_parse(src)
   title = (parsed["header"] ?? {})["title"] ?? ""

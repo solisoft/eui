@@ -274,7 +274,9 @@ def tag_field(label, tags, draft, o = {})
   # sibling, not its child -- which is the whole reason the prop exists.
   tgf_o["active"] = o["key"].to_s + ":opt:" + tgf_words[tgf_at] if tgf_open && tgf_at >= 0 && tgf_at < tgf_words.length()
   tgf_well = tag_well(tags, draft, tgf_bad, tgf_o)
-  return field_shell(label, tgf_well, o) unless tgf_open
+  # Keep the same parent as the open dropdown. Moving the input into a
+  # new stack on focus would replace it and discard the caret.
+  return field_shell(label, stack({"gap": 0}, [tgf_well]), o) unless tgf_open
 
   tgf_rows = range(0, tgf_words.length()).map(fn(i) {
     tag_option(tgf_words[i], i == tgf_at, i + 1, tgf_words.length(), tgf_o)

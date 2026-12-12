@@ -779,7 +779,7 @@ end
 
 def gallery_markdown
   doc = "## Month end, in nine steps\n\nThe close is **the fourth working day**. Nothing below is automatic; the\nchecklist is the record that somebody did it.\n\n| Step | Owner | Cut-off |\n|---|---|---|\n| Post the last goods receipt | Warehouse | D-1, 18:00 |\n| Reconcile stock movements | Nightly job | D, 03:00 |\n| Issue outstanding invoices | Billing | D, 12:00 |\n\n- A period that is reopened is reported to the auditor, every time.\n- Rebates are accrued against the quarter, not the month they land in.\n\n> Anything unreconciled at D+2 goes to the controller, not into the close.\n\n```\nsoli jobs run close --period 2026-09\n```\n"
-  card({"gap": 3}, [markdown(doc, {})])
+  card({"gap": 3}, [markdown(doc, {"highlight": code_spans})])
 end
 
 # The document, in a dialog wide enough to read it in. Only ever built
@@ -803,7 +803,7 @@ def gallery_doc(state)
   # And no taller than a page one can read: a dialog that took a tall
   # window whole would be a wall of text with a Close button under it.
   doc_height = 720 if doc_height > 720
-  doc = md_doc_rows("app/docs/components.md", doc_width - 60)
+  doc = md_doc_rows("app/docs/components.md", doc_width - 60, code_spans, "editor")
   doc_count = doc["rows"].length()
   doc_window = state["doc_window"] ?? [0, 24]
   doc_first = doc_window[0] ?? 0
@@ -1914,6 +1914,7 @@ def erp_inputs_card(state, lay)
     spec_wide("markdown_editor", markdown_editor(erp_cat_md(state), md_edit_events("cat_md").merge({
       "width": erp_cat_md_px(lay),
       "key": "cat_md",
+      "highlight": code_spans,
       "placeholder": "Write something, or press / for the list. \"## \" makes a heading and \"- \" a list; Enter starts a block."
     })))
   ])

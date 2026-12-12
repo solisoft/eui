@@ -5,6 +5,7 @@
 #
 #   sync-catalogue.sh          copy, and say what changed
 #   sync-catalogue.sh --check  say whether the copies differ, change nothing
+#   Add --local to either command to work only on examples in this checkout.
 #
 # The catalogue is spec/03-widgets.md §4: a server-side library composed
 # only from the primitives. It lives here, in the application that
@@ -42,35 +43,33 @@ files=(
   eui_builders_letters.sl
 )
 
-[ -d "$lang" ] || { echo "no language repository at $lang (set SOLI_LANG)" >&2; exit 1; }
+check=false
+local_only=false
+for arg in "$@"; do
+  case "$arg" in
+    --check) check=true ;;
+    --local) local_only=true ;;
+    *) echo "usage: $0 [--check] [--local]" >&2; exit 2 ;;
+  esac
+done
+
 for f in "${files[@]}"; do
   [ -f "$srcdir/$f" ] || { echo "no catalogue file at $srcdir/$f" >&2; exit 1; }
 done
 
-dests=("$lang/src/scaffold/templates/eui")
+dests=()
+if ! $local_only; then
+  [ -d "$lang" ] || { echo "no language repository at $lang (set SOLI_LANG or use --local)" >&2; exit 1; }
+  dests+=("$lang/src/scaffold/templates/eui")
+fi
 for app in mail-app; do
   [ -d "$here/examples/$app/app/controllers" ] && dests+=("$here/examples/$app/app/controllers")
 done
 
-if [ "${1-}" = "--check" ]; then
-  stale=()
-  for dst in "${dests[@]}"; do
-    for f in "${files[@]}"; do
-      cmp -s "$srcdir/$f" "$dst/$f" || stale+=("$f -> $dst")
-    done
-  done
-  if [ ${#stale[@]} -eq 0 ]; then
-    echo "catalogue in sync (${#files[@]} files, ${#dests[@]} copies)"
-    exit 0
-  fi
-  echo "catalogue differs — run scripts/sync-catalogue.sh" >&2
-  for f in "${stale[@]}"; do echo "  $f" >&2; done
-  exit 1
-fi
-
+stale=()
 copied=0
 for dst in "${dests[@]}"; do
-  mkdir -p "$dst"
+  $check || mkdir -p "$dst"
   # A file that was dropped upstream has to go, or `soli new` keeps
   # writing it out of a stale `include_str!` nobody edits any more.
   for f in "$dst"/eui_builders*.sl; do
@@ -78,14 +77,33 @@ for dst in "${dests[@]}"; do
     base=$(basename "$f")
     keep=
     for want in "${files[@]}"; do [ "$base" = "$want" ] && keep=1; done
-    [ -n "$keep" ] || { rm "$f"; echo "removed $base from $dst, no longer in the catalogue"; }
+    [ -n "$keep" ] && continue
+    if $check; then
+      stale+=("$f (no longer in the catalogue)")
+    else
+      rm "$f"
+      echo "removed $base from $dst, no longer in the catalogue"
+    fi
   done
 
   for f in "${files[@]}"; do
     if cmp -s "$srcdir/$f" "$dst/$f" 2>/dev/null; then continue; fi
+    if $check; then
+      stale+=("$f -> $dst")
+      continue
+    fi
     cp "$srcdir/$f" "$dst/$f"
     echo "copied $f to $dst ($(wc -l < "$dst/$f") lines)"
     copied=$((copied + 1))
   done
 done
+if $check; then
+  if [ ${#stale[@]} -gt 0 ]; then
+    echo "catalogue differs:" >&2
+    printf '  %s\n' "${stale[@]}" >&2
+    exit 1
+  fi
+  echo "catalogue in sync (files: ${#files[@]}, destinations: ${#dests[@]})"
+  exit 0
+fi
 [ "$copied" -gt 0 ] || echo "catalogue already in sync (${#files[@]} files, ${#dests[@]} copies)"

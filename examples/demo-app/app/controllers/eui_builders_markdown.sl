@@ -595,6 +595,13 @@ def md_breaks?(said)
   md_media?(said)
 end
 
+# A standalone catalogue has no editor. A caller can supply its lexer.
+def md_code_options(code, lang, highlight = null)
+  opts = {"line_numbers": false, "language": lang}
+  opts["spans"] = highlight(code, lang) unless highlight.nil?
+  opts
+end
+
 # The block walk. Markdown is line-oriented at this level: a line either
 # starts a block or continues the one before it.
 #
@@ -602,7 +609,7 @@ end
 # that needs one. It has a default because most callers render into a
 # column whose width they never said out loud, and 640 is a readable one;
 # a caller that knows better passes it.
-def md_blocks(source, width = 640, em_font = "")
+def md_blocks(source, width = 640, em_font = "", highlight = null)
   out = []
   lines = source.split("\n")
   n = lines.length()
@@ -629,11 +636,7 @@ def md_blocks(source, width = 640, em_font = "")
       end
       i = i + 1
       code = body.join("\n")
-      out = out.concat([code_viewer(code, {
-        "line_numbers": false,
-        "spans": code_spans(code, lang),
-        "language": lang
-      })])
+      out = out.concat([code_viewer(code, md_code_options(code, lang, highlight))])
       next
     end
 
@@ -730,11 +733,8 @@ end
 
 # A document read from disk, parsed once.
 #
-# The cache is keyed on the path and the measure, because between them they
-# are the whole input: the same file at the same width gives the same nodes
-# every time, and only a picture cares about the second. This is the
-# memoisation `lazy` deliberately does not do — `lazy` cannot know what a
-# subtree reads, but a document knows it reads one file.
+# All rendering options affect the cached document. A custom lexer can
+# depend on external state, so render it on demand.
 #
 # `File.read` is jailed to the application root, so the path is relative to
 # it and must live inside the app: `../..` is refused, and so is a symlink.
@@ -744,7 +744,9 @@ end
 MD_DOCS = {}
 
 def markdown_file(path, opts)
-  said = path + "@" + str((opts ?? {})["width"] ?? 640)
+  opts = opts ?? {}
+  return markdown(File.read(path), opts) unless opts["highlight"].nil?
+  said = path + "@" + str(opts["width"] ?? 640) + "@" + str(opts["gap"] ?? 3) + "@" + (opts["em_font"] ?? "").to_s
   cached = MD_DOCS[said]
   return cached unless cached.nil?
 
@@ -761,17 +763,23 @@ end
 # than it leaves air, and air is the lesser fault.
 MD_DOC_ROWS = {}
 
-def md_doc_rows(path, width)
+def md_doc_rows(path, width, highlight = null, lexer_key = null)
   # Keyed by the width too: the guesses are for a width, and a window that
   # was resized asks for the same document at another one.
-  doc_key = path + "@" + str(width)
+  # Only reuse a custom lexer's output when the caller identifies it.
+  return md_build_rows(path, width, highlight) if !highlight.nil? && lexer_key.nil?
+  doc_key = path + "@" + str(width) + "@" + (lexer_key ?? "")
   cached = MD_DOC_ROWS[doc_key]
   return cached unless cached.nil?
 
-  blocks = md_blocks(File.read(path), width)
-  built = {"rows": blocks, "heights": blocks.map(fn(b) { md_guess_height(b, width) })}
+  built = md_build_rows(path, width, highlight)
   MD_DOC_ROWS[doc_key] = built
   built
+end
+
+def md_build_rows(path, width, highlight)
+  blocks = md_blocks(File.read(path), width, "", highlight)
+  {"rows": blocks, "heights": blocks.map(fn(b) { md_guess_height(b, width) })}
 end
 
 # How tall a block will probably be at `width`, from its nodes alone: text
@@ -857,10 +865,11 @@ def md_guess_text(content, style, width)
 end
 
 # A markdown document as a node. `opts` may carry {"gap": n} and the
-# {"width": px} a picture is fitted to.
+# {"width": px} a picture is fitted to. An optional highlight(code, language)
+# callback returns the UTF-8 spans for a fenced code block.
 def markdown(source, opts)
   opts = opts ?? {}
-  column({"gap": opts["gap"] ?? 3}, md_blocks(source, opts["width"] ?? 640, (opts["em_font"] ?? "").to_s))
+  column({"gap": opts["gap"] ?? 3}, md_blocks(source, opts["width"] ?? 640, (opts["em_font"] ?? "").to_s, opts["highlight"]))
 end
 
 # ============================================================== the editor
@@ -2261,7 +2270,7 @@ def markdown_editor(doc, o = {})
   ew_kind = (md_edit_at(ew_blocks, ew_focus)["kind"] ?? "").to_s
   ew_body = []
   if doc["preview"] == true
-    ew_body = [markdown(md_edit_source(ew_blocks), {"width": ew_inner, "gap": 3, "em_font": o["em_font"] ?? ""})]
+    ew_body = [markdown(md_edit_source(ew_blocks), {"width": ew_inner, "gap": 3, "em_font": o["em_font"] ?? "", "highlight": o["highlight"]})]
   else
     ew_n = 0
     ew_at = 0
