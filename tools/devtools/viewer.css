@@ -1,0 +1,73 @@
+:root {
+  color-scheme: dark;
+  --bg: #101318; --panel: #191d24; --line: #303641; --muted: #a4afbf;
+  --mint: #72e6c1; --gold: #ffc372;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #eef2f8;
+  background: var(--bg);
+}
+* { box-sizing: border-box }
+body { margin: auto; max-width: 1800px; padding: 0 24px 20px }
+header, footer, h2, .controls, .brand { display:flex; align-items:center; gap:12px }
+header { padding:18px 0 }
+.brand { margin-right:auto; font-size:19px; font-weight:700; gap:6px }
+.brand span { font-weight:400 }
+.brand b { background:var(--mint); color:var(--bg); line-height:28px; width:28px; text-align:center; font-size:24px; border-radius:7px; margin-right:4px }
+label, footer, p, #time, h2 span { color:var(--muted); font-size:13px }
+button, select, input, textarea { font:inherit; color:inherit; background:#212731; border:1px solid #414a59; border-radius:6px; padding:7px 12px }
+select { max-width:36vw; margin-left:6px; color:white }
+button, select, summary, #seek, #chart { cursor:pointer }
+button:hover { background:#343e4c }
+button:disabled { opacity:.45; cursor:default }
+#open, #play { color:var(--bg); background:var(--mint); font-weight:650; border-color:transparent }
+#play { min-width:78px }
+#notice { color:var(--gold); margin-bottom:12px; font-size:13px; overflow-wrap:anywhere }
+main { display:grid; grid-template-columns: minmax(210px,22%) 1fr minmax(280px,25%); height:clamp(420px,calc(100vh - 350px),980px) }
+section { background:var(--panel); border:1px solid var(--line); min-width:0; overflow:auto }
+.tree { border-radius:10px 0 0 10px; display:flex; flex-direction:column }
+#rows { overflow:auto; padding-bottom:12px }
+.info { border-radius:0 10px 10px 0 }
+h2 { font-size:14px; padding:13px 16px; border-bottom:1px solid var(--line); margin:0; justify-content:space-between }
+h2 span { font-weight:400 }
+#search { margin:12px; min-width:0; background:var(--bg) }
+#rows button { display:flex; gap:6px; align-items:center; width:100%; min-width:max-content; border:0; border-radius:0; background:transparent; color:#dce1ea; text-align:left }
+#rows button:hover { background:#252c37 }
+#rows button[aria-pressed=true] { background:#293d40; color:var(--mint); box-shadow:inset 3px 0 var(--mint) }
+#rows small { margin-left:auto; color:var(--muted) }
+.preview { border-inline:0; display:flex; flex-direction:column }
+.stage { flex:1; min-height:0; padding:28px; background:radial-gradient(#303844 .8px,transparent 1px) 0 0/14px 14px,#12161c }
+svg { width:100%; height:100% }
+rect { fill:#8496b610; stroke:#788aa4; vector-effect:non-scaling-stroke; cursor:pointer }
+rect.changed { stroke:var(--gold) }
+rect.focus { stroke:var(--mint); stroke-width:2 }
+rect:hover, rect.selected { fill:#73b6ff33; stroke:#8ac2ff; stroke-width:2 }
+rect.outline { pointer-events:none; fill:none; stroke:#8ac2ff; stroke-width:2 }
+.focus { color:var(--mint) }
+.delta { color:var(--gold) }
+footer { padding:10px 16px; flex-wrap:wrap }
+#details, #events, details { padding:12px 16px }
+dl { display:grid; grid-template-columns:auto 1fr; gap:6px; margin:10px 0 0; font-size:13px }
+dt { color:var(--muted) }
+dd { text-align:right; margin:0; overflow-wrap:anywhere }
+dd, #events, textarea, #position, #time, #perf { font-family:ui-monospace,monospace }
+details { border-block:1px solid var(--line); font-size:13px }
+textarea { width:100%; height:126px; font-size:12px }
+#events { font-size:13px; overflow-wrap:anywhere }
+#events div { padding:3px 0 }
+.timeline { border-radius:10px; padding:14px 18px 0; margin-top:14px }
+.controls { flex-wrap:wrap; gap:8px }
+#pin { margin-left:auto }
+#position { margin-left:8px }
+#chart, #seek { width:100%; display:block; margin:8px 0 0; padding:0; accent-color:var(--mint) }
+.timeline footer { justify-content:space-between; padding-inline:0 }
+@media(max-width:850px) {
+  body { padding:0 10px 12px }
+  header { flex-wrap:wrap }
+  main { grid-template-columns: 35% 65%; grid-template-rows:360px auto; height:auto }
+  .info { grid-column:1/-1; max-height:310px; border-radius:0 0 10px 10px }
+  .preview { border-right:1px solid var(--line) }
+  .stage { padding:10px }
+  #search { margin:6px; font-size:12px }
+  #rows button { font-size:12px }
+  footer { gap:6px }
+}

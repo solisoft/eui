@@ -256,6 +256,37 @@ Android will not `exec` a second binary out of an application's own storage
 and iOS has no `exec` at all, so spec 08 §10's confined worker does not
 exist there.
 
+## Inspect a session
+
+Open [EUI DevTools](tools/devtools/index.html) directly in a browser to
+try the built-in focus example. To record your own desktop app, run the
+client from this checkout through the Python 3 helper, then close the window.
+
+```sh
+python3 tools/devtools/record.py demo.euitrace target/debug/eui https://eui.solisoft.net/demo/score
+```
+
+Choose **Open trace** in the viewer. Click a component in the tree or the
+wireframe, then step through frames to follow its focus and geometry.
+**Pin frame** keeps a baseline while you scrub or switch sessions.
+Select two files together to compare builds with the same node IDs.
+**Rust assertion** gives you a check for an existing Driver test after it
+has reproduced the interaction.
+
+Recording is off by default. The helper sets `EUI_STANDALONE=1` and
+`EUI_DEVTOOLS=1` for one run and saves only lines starting with
+`EUI-DT1` from stderr. Use a fresh filename for each run. Keep traces
+private. Even without text, key values, URLs or event payloads, timing,
+structure and numeric identifiers can reveal activity. The viewer works
+offline and accepts up to 48 MiB per selection.
+
+Each driver records up to 16 MiB, the first 1,024 nodes in tree order and
+the first 64 events between paints. The viewer flags truncation. Times
+measure the driver's paint call, including layout, excluding trace output
+and GPU work. Recording itself can slow down the app. Playback shows
+layout rectangles in logical pixels and groups events at the next paint.
+It does not replay network traffic or recreate the app's pixels.
+
 ## Where the design is written down
 
 | | |

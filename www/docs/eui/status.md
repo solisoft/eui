@@ -248,6 +248,14 @@ without the third.
   locally and commits on `Enter` or blur; the wheel scrolls the nearest
   `scroll` or `list` and clamps; dark mode re-resolves the theme with no round
   trip. 120 tests.
+- **DevTools** records desktop driver snapshots on request. Run
+  `python3 tools/devtools/record.py demo.euitrace eui https://eui.solisoft.net`
+  with a client from this checkout. Load the result in
+  `tools/devtools/index.html` to inspect bounds, focus, event categories
+  and paint times, compare frames and generate a Rust assertion. The
+  offline viewer uses the tree's owner and node IDs. The trace omits
+  content and payloads, but contains interaction timing. It is local to
+  the client and adds nothing to the wire protocol.
 - The **transport**: a WebSocket over TLS on its own thread, binary frames
   only. `ws://` is refused unless the **host** is `127.0.0.1`, `localhost`
   or `[::1]` *and* somebody asked for it — `EUI_ALLOW_INSECURE_LOOPBACK=1`

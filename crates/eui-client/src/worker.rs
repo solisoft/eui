@@ -2155,7 +2155,7 @@ impl Worker {
         // can take it away (see `sandbox::ARENA_TUNABLE`).
         #[cfg(all(target_os = "linux", target_env = "gnu"))]
         cmd.env("GLIBC_TUNABLES", crate::sandbox::ARENA_TUNABLE);
-        for var in ["EUI_TRACE", "EUI_SECCOMP_LOG", "RUST_BACKTRACE"] {
+        for var in ["EUI_DEVTOOLS", "EUI_TRACE", "EUI_SECCOMP_LOG", "RUST_BACKTRACE"] {
             if let Ok(v) = std::env::var(var) {
                 cmd.env(var, v);
             }

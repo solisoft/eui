@@ -2,6 +2,8 @@
 //! socket. Frames in, frames out; input in, events out; a draw list when
 //! asked. Pure enough to be tested without a display or a network.
 
+mod devtools;
+
 use crate::time::{Duration, Instant};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -1246,6 +1248,7 @@ pub enum SceneAsset {
 
 /// The driver.
 pub struct Driver {
+    recorder: Option<Box<devtools::Recorder>>,
     session: Session,
     layout: Layout,
     theme: Theme,
@@ -1705,10 +1708,19 @@ impl Driver {
     /// A driver for a window of `w × h` logical px at `scale`, granting
     /// `granted` capabilities to the application.
     pub fn new(w: f32, h: f32, scale: f32, granted: u32) -> Self {
+        let mut driver = Self::unrecorded(w, h, scale, granted);
+        if std::env::var("EUI_DEVTOOLS").as_deref() == Ok("1") {
+            driver.recorder = Some(Box::new(devtools::Recorder::new()));
+        }
+        driver
+    }
+
+    pub(crate) fn unrecorded(w: f32, h: f32, scale: f32, granted: u32) -> Self {
         let theme = Theme::default();
         let viewer = Viewer::default();
         let resolved = theme.resolve(viewer);
         Self {
+            recorder: None,
             fetched: None,
             session: Session::new(),
             layout: Layout::new(),
@@ -2119,6 +2131,17 @@ impl Driver {
 
     /// Apply a frame from the server; returns frames to send back.
     pub fn handle_frame(&mut self, frame: Frame) -> Vec<Frame> {
+        if let Some(r) = &mut self.recorder {
+            r.frame("in", &frame);
+        }
+        let out = self.handle_frame_inner(frame);
+        if let Some(r) = &mut self.recorder {
+            r.sent(&out);
+        }
+        out
+    }
+
+    fn handle_frame_inner(&mut self, frame: Frame) -> Vec<Frame> {
         // The server has spoken since the drag's last move, whatever it
         // said, so the next may go. Waiting for a batch in particular
         // would hold a drag whose move changed nothing the server draws --
@@ -2498,6 +2521,9 @@ impl Driver {
 
     /// Apply a batch that arrived on an island's socket.
     pub fn apply_region(&mut self, owner: u16, batch: &Batch) -> Result<(), eui_tree::ApplyError> {
+        if let Some(r) = &mut self.recorder {
+            r.event(format_args!("in Island {owner} Batch {}", batch.ops.len()));
+        }
         let out = self.session.apply_region(owner, batch);
         if out.is_ok() {
             self.invalidate();
@@ -3272,6 +3298,17 @@ impl Driver {
     /// Nothing in the client calls this; `input` is what a window uses, and
     /// it reads the wall clock as it always did.
     pub fn input_at(&mut self, input: Input, now: Instant) -> Vec<Frame> {
+        if let Some(r) = &mut self.recorder {
+            r.input(&input);
+        }
+        let out = self.input_at_inner(input, now);
+        if let Some(r) = &mut self.recorder {
+            r.sent(&out);
+        }
+        out
+    }
+
+    fn input_at_inner(&mut self, input: Input, now: Instant) -> Vec<Frame> {
         self.now = now;
         // A move is the one input that usually changes nothing: the pointer
         // crosses a node it is already over, a thousand times a second on a
@@ -8243,6 +8280,25 @@ impl Driver {
     /// Lay out if needed and produce this frame's draw list for a
     /// `w × h` device-pixel target. Clears the redraw flag.
     pub fn paint(&mut self, device_w: u32, device_h: u32) -> Arc<DrawList> {
+        let Some(mut recorder) = self.recorder.take() else {
+            return self.paint_inner(device_w, device_h);
+        };
+        let before = self.relayouts;
+        let queued = self.pending.len();
+        let start = Instant::now();
+        let list = self.paint_inner(device_w, device_h);
+        let elapsed = start.elapsed();
+        // Worker replies from input and handle_frame have already been
+        // observed before the worker queues and drains them. Only include
+        // messages that paint itself added here.
+        recorder.sent(self.pending.get(queued..).unwrap_or_default());
+        if recorder.record(self, elapsed, self.relayouts.saturating_sub(before)) {
+            self.recorder = Some(recorder);
+        }
+        list
+    }
+
+    fn paint_inner(&mut self, device_w: u32, device_h: u32) -> Arc<DrawList> {
         // A frame owed to a spin alone, with nothing having reached the
         // driver since the last one, is the last list again: the vertex
         // stage turns the node from the clock the window passes it (03 §5),

@@ -22,6 +22,12 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ## [Unreleased]
 
+### Added
+
+- Desktop DevTools can record structural snapshots for offline replay,
+  compare layout and focus across frames and generate Rust assertions.
+  Open `tools/devtools/index.html` for a sample. Recording is opt-in.
+
 ## [0.12.2] - 2026-12-12
 
 ### Fixed

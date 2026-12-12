@@ -222,7 +222,7 @@ impl Chrome {
     /// A chrome for a window of `w × h` at `scale`.
     pub fn new(w: f32, h: f32, scale: f32) -> Self {
         Self {
-            driver: Driver::new(w, h, scale, 0),
+            driver: Driver::unrecorded(w, h, scale, 0),
             actions: HashMap::new(),
             editing: false,
             blank: true,

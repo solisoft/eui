@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>EUI DevTools · Session replay</title>
+<link rel="stylesheet" href="viewer.css">
+<header>
+  <div class="brand"><b>≡</b> EUI <span>DevTools</span></div>
+  <label>Session <select id="sessions"></select></label>
+  <button id="open">Open trace…</button><input id="file" type="file" hidden multiple>
+</header>
+<div id="notice" role="status"></div>
+<main>
+  <section class="tree">
+    <h2>Components <span id="count"></span></h2>
+    <input id="search" type="search" placeholder="Filter by kind or ID" aria-label="Filter components">
+    <div id="rows"></div>
+  </section>
+  <section class="preview">
+    <h2>Layout <span id="size"></span></h2>
+    <div class="stage"><svg id="screen" aria-label="Layout wireframe"></svg></div>
+    <footer><span>□ Bounds</span><span class="focus">□ Focus</span><span class="delta">□ Changed</span></footer>
+  </section>
+  <section class="info">
+    <h2>Inspector</h2>
+    <div id="details"></div>
+    <details><summary>Rust assertion</summary>
+      <p>After reproducing this frame and calling <code>d.paint</code> in a Driver test</p>
+      <textarea readonly id="assertion" aria-label="Rust assertion"></textarea>
+    </details>
+    <h2>Events <span id="eventCount"></span></h2>
+    <div id="events"></div>
+  </section>
+</main>
+<section class="timeline">
+  <div class="controls">
+    <button id="back" aria-label="Previous frame">‹</button>
+    <button id="play">Play</button>
+    <button id="next" aria-label="Next frame">›</button>
+    <strong id="position"></strong><span id="time"></span>
+    <button id="pin">Pin frame</button>
+  </div>
+  <canvas id="chart" height="58" aria-label="Driver paint duration per frame"></canvas>
+  <input id="seek" type="range" min="0" value="0" aria-label="Frame">
+  <footer><span id="perf"></span><span id="comparison"></span></footer>
+</section>
+<script src="viewer.js"></script>
+</html>

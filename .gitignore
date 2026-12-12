@@ -90,3 +90,6 @@ examples/eui-site/public/fonts/
 # Worktrees an agent made for itself. Each one is a clone of this
 # repository, and a repository inside a repository is nobody's friend.
 .claude/worktrees/
+
+# Local DevTools session captures
+*.euitrace
