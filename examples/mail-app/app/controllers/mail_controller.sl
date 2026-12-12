@@ -2707,16 +2707,15 @@ end
 # It also takes the file *out* of the spool, which is right: the spool
 # dies with the socket (01 §6) and a draft should survive a reconnection.
 #
-# The uid is 0 because nothing sent has one yet; the counter is the epoch
-# second, so two pictures of the same name attached to one draft are two
-# files.
+# A draft has no uid yet. Give each upload a distinct name even when two
+# attachments with the same name arrive in the same second.
 def mail_write_keep(spool, name, size)
   return "" if spool == ""
   return "" if size > MAIL_ATT_MAX
 
   mkdir_p(MAIL_ATT_DIR) rescue nil
-  leaf = MAIL_ATT_DIR + "/" + mail_att_name(0, DateTime.now().to_unix(), name)
-  moved = rename(spool, leaf) rescue null
+  leaf = MAIL_ATT_DIR + "/" + mail_att_name(0, uuid_v4(), name)
+  moved = File.rename(spool, leaf) rescue null
   moved.nil? ? "" : leaf
 end
 

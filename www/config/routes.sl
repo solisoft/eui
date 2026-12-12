@@ -23,6 +23,10 @@ get("/demo", "home#demo")
 # Music in the page: the engraver alone, as `<eui-score>`, with no session.
 get("/scores", "home#scores")
 
+# The interactive editor uses the demo server to engrave LilyPond input
+# and the browser client to draw it on the canvas.
+get("/demo/score", "home#score_demo")
+
 # The documentation and the specification, served here rather than handed
 # to a file browser on github.com. `:page` is a key into a whitelist in the
 # controller, not a path fragment.

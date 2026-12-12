@@ -52,9 +52,9 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.8
-# The engraver is ours under the AGPL, or a commercial licence (LICENSING.md):
-# allowed for these three crates only, never for a dependency.
+# Only the workspace score and math crates declare the AGPL.
 exceptions = [
+    { crate = "eui-math", allow = ["AGPL-3.0-or-later"] },
     { crate = "eui-score", allow = ["AGPL-3.0-or-later"] },
     { crate = "eui-score-web", allow = ["AGPL-3.0-or-later"] },
     { crate = "eui-score-server", allow = ["AGPL-3.0-or-later"] },

@@ -22,6 +22,34 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-12
+
+### Added
+
+- Open the interactive score editor at `/demo/score`. The standalone
+  browser engraver remains available at `/scores`.
+
+### Changed
+
+- The examples specify Soli 3.3.2. The release updates Rustix to 1.1.6
+  and serde_json to 1.0.157.
+- The integration suite exercises video progress while playback is active
+  and verifies the uploaded thumbnail on the matching message.
+
+### Fixed
+
+- On Linux the client falls back to OpenGL if no primary adapter is
+  available. On macOS the window redraws when first revealed.
+- Changes to the render target size invalidate cached clipping bounds.
+- Tag fields retain focus when suggestions open or close. Navigation
+  helpers work without an application-defined `set_key`.
+- Markdown code blocks work without the demo editor. Syntax highlighting
+  uses UTF-8 byte offsets and cached documents respect spacing and font.
+- The mail example preserves uploads with identical filenames even when
+  they arrive within the same second.
+- Catalogue checks detect obsolete files and reject unknown options.
+  Use `--local` to check only this repository.
+
 ## [0.12.0] - 2026-12-08
 
 ### Added

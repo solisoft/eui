@@ -33,6 +33,7 @@ crates/
   eui-vm     local-handler bytecode: verifier and metered interpreter [built]
   eui-audio  the mixer and the device thread behind a `sound` node     [built]
   eui-video  frames for a `video` node: GIF and animated WebP          [built]
+  eui-math   LaTeX formulas rendered as canvas paths or SVG          [built]
   eui-score  LilyPond input engraved into canvas paths, MIDI and PDF:
              the catalogue's score() engraver, native for lang, and
              protocol 11's chords, drums, tablature, voices, graces [built]
@@ -297,12 +298,15 @@ Those copies come from `examples/demo-app/app/controllers/`, where the
 catalogue is edited. It is nine files — `eui_builders.sl` and its `_forms`,
 `_charts`, `_feed`, `_markdown`, `_tw`, `_score`, `_smufl` and `_letters` companions — cut where the calls stopped
 crossing, and they load into one namespace in no particular order. `scripts/sync-catalogue.sh`
-puts them in the language repository, and `--check` says whether they have
-drifted.
+updates the language repository and the mail example. Run
+`scripts/sync-catalogue.sh --local --check` to check the example alone.
+Omit `--local` to include the language repository. The check reports
+missing, changed and obsolete files without modifying either checkout.
 
 ## Licence
 
 The eui framework is under the MIT licence. The score engraver
 (`crates/eui-score`, `eui-score-web`, `eui-score-server`) is under the GNU AGPL
 3.0 or later, or a commercial licence; versions up to commit `b9959f5`
-remain MIT. See `LICENSING.md`, and `CONTRIBUTING.md` before contributing.
+remain MIT. The math engine (`crates/eui-math`) declares GNU AGPL 3.0
+or later. See `LICENSING.md`, and `CONTRIBUTING.md` before contributing.

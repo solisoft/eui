@@ -213,8 +213,8 @@ fn staves_show_different_metres_over_bars_of_one_length() {
     >>";
     assert!(warnings(src).unwrap().is_empty());
     let e = eng(src);
-    for s in 0..3 {
-        assert_eq!(quarters(&e.staves[s]), vec![3.0, 3.0], "staff {s}");
+    for (s, staff) in e.staves.iter().enumerate() {
+        assert_eq!(quarters(staff), vec![3.0, 3.0], "staff {s}");
     }
     let shown: Vec<((i64, i64), (i64, i64))> = e.staves.iter().map(|bars| (bars[0].time, bars[0].metre())).collect();
     assert_eq!(shown, vec![((3, 4), (3, 4)), ((9, 8), (3, 4)), ((10, 8), (3, 4))]);

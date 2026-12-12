@@ -7,6 +7,7 @@ eui is © 2026 Olivier Bonnaure.
 | Part | Licence |
 |---|---|
 | The score engraver: `crates/eui-score`, `crates/eui-score-web`, `crates/eui-score-server` | **GNU AGPL 3.0 or later** (`crates/eui-score*/LICENSE`), **or a commercial licence** |
+| Math typesetting: `crates/eui-math` | **GNU AGPL 3.0 or later** (`crates/eui-math/LICENSE`) |
 | Everything else: the eui framework, protocol, client, renderer, tools, website | **MIT** (`LICENSE`) |
 
 The fonts and other third-party material listed in `NOTICE.md` keep their own

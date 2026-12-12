@@ -419,9 +419,8 @@ end
 # fine in a handler), and a lexer nobody can run from a script is a lexer
 # nobody can test.
 #
-# Everything here is counted in **characters**. Soli's `length()` and
-# `index_of` count bytes while `[]`, `chars()` and `substring()` count
-# characters, and a lexer that mixed the two walked off the end of every
+# Everything here is counted in characters. Mixing character positions
+# with byte offsets made the lexer walk off the end of every
 # line with an em dash in it. `code_spans` measures the tokens this hands
 # back, in bytes, which is where bytes are actually wanted: the client
 # colours glyphs by their byte offset.
@@ -896,8 +895,7 @@ end
 # of [start byte, length, colour] over the whole source, which the client
 # reads to colour glyph by glyph.
 #
-# Offsets are counted in characters, which is the same as bytes only while
-# the source is ASCII. Code that is not would need `bytesize` per token.
+# Soli 3 counts characters with length(). The client indexes UTF-8 bytes.
 def code_spans(source, language = "soli")
   lang = ed_lang(language)
   spans = []
@@ -908,7 +906,7 @@ def code_spans(source, language = "soli")
     carry = scanned["carry"]
     line_toks = scanned["toks"]
     for tok in line_toks
-      span_size = tok["t"].length()
+      span_size = tok["t"].bytes().length
       # `plain` is what the node's own colour already is, so a span for it
       # would be several thousand triples that change nothing.
       spans = spans.concat([offset, span_size, ed_colour(tok["k"])]) unless tok["k"] == "plain"

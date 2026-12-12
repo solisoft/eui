@@ -335,9 +335,5 @@ the server's 2.5.5 Beethoven's exposition took about 30 s to open, against
 the server's version again. The paragraphs below are the history of the
 pin while it named the server's `soli`.
 
-`deploy-data.yml` pins **2.2.1** and cannot go lower. The demo application
-asks for the `nfc` capability, and the first release whose `eui-proto`
-knows that bit is 2.2.1 — it pins eui `c5f19f3`. An older server refuses
-the application at boot with `eui_capabilities: unknown capability 'nfc'`,
-which is why the version is checked *before* the files are sent: finding
-out afterwards would mean the old code is gone too.
+The example applications specify Soli 3.3.2 in `soli.toml`. The deployment
+checks boot the latest release and report any difference with the server.

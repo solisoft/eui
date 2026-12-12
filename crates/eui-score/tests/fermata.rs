@@ -122,6 +122,7 @@ fn simultaneous_fermatas_of_different_lengths_hold_once() {
     let d = find(74); // d''8 (last eighth before bar line)
     let c_next = find(72); // c''2. (downbeat of bar 2)
     let bass = find(48); // c2.\fermata
+
     // Dotted quarter = 3/2 q; held half again = 9/4 q; breath at 60 BPM = 2 q.
     let hold_off = q * 9 / 4;
     let after_breath = hold_off + 2 * q;

@@ -312,7 +312,7 @@ dependencies = [
  "futures-lite",
  "parking",
  "polling",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "slab",
  "windows-sys 0.61.2",
 ]
@@ -343,7 +343,7 @@ dependencies = [
  "cfg-if",
  "event-listener",
  "futures-lite",
- "rustix 1.1.4",
+ "rustix 1.1.6",
 ]
 
 [[package]]
@@ -369,7 +369,7 @@ dependencies = [
  "cfg-if",
  "futures-core",
  "futures-io",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "signal-hook-registry",
  "slab",
  "windows-sys 0.61.2",
@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "counter-server"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "blake3",
  "eui-proto",
@@ -1081,7 +1081,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1092,7 +1092,7 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 
 [[package]]
 name = "eui-android"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "android-activity",
  "eui-client",
@@ -1100,7 +1100,7 @@ dependencies = [
 
 [[package]]
 name = "eui-audio"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-proto",
  "rustysynth",
@@ -1109,7 +1109,7 @@ dependencies = [
 
 [[package]]
 name = "eui-client"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "accesskit",
  "accesskit_winit",
@@ -1148,7 +1148,7 @@ dependencies = [
  "rayon-core",
  "rfd",
  "ring",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "rustls",
  "rustls-native-certs",
  "seccompiler",
@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "eui-cursor"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "objc2 0.5.2",
  "objc2-app-kit 0.2.2",
@@ -1179,14 +1179,14 @@ dependencies = [
 
 [[package]]
 name = "eui-ios"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-client",
 ]
 
 [[package]]
 name = "eui-layout"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-proto",
  "eui-theme",
@@ -1195,11 +1195,11 @@ dependencies = [
 
 [[package]]
 name = "eui-math"
-version = "0.12.0"
+version = "0.12.1"
 
 [[package]]
 name = "eui-package"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.8.9",
@@ -1209,14 +1209,14 @@ dependencies = [
 
 [[package]]
 name = "eui-proto"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "flate2",
 ]
 
 [[package]]
 name = "eui-render"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "bytemuck",
  "eui-layout",
@@ -1231,14 +1231,14 @@ dependencies = [
 
 [[package]]
 name = "eui-score"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "eui-score-server"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-math",
  "eui-score",
@@ -1247,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "eui-score-web"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-score",
  "wasm-bindgen",
@@ -1255,14 +1255,14 @@ dependencies = [
 
 [[package]]
 name = "eui-shader"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "naga",
 ]
 
 [[package]]
 name = "eui-text"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "cosmic-text",
  "eui-layout",
@@ -1273,21 +1273,21 @@ dependencies = [
 
 [[package]]
 name = "eui-theme"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-proto",
 ]
 
 [[package]]
 name = "eui-tree"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-proto",
 ]
 
 [[package]]
 name = "eui-uikit"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "objc2 0.5.2",
  "objc2-ui-kit",
@@ -1295,7 +1295,7 @@ dependencies = [
 
 [[package]]
 name = "eui-video"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "gif",
  "image-webp",
@@ -1303,16 +1303,16 @@ dependencies = [
 
 [[package]]
 name = "eui-vm"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "eui-proto",
 ]
 
 [[package]]
 name = "eui-wayland"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "wayland-backend",
  "wayland-client",
  "xkbcommon-dl",
@@ -1320,7 +1320,7 @@ dependencies = [
 
 [[package]]
 name = "eui-web"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "console_error_panic_hook",
  "eui-client",
@@ -1544,7 +1544,7 @@ version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
 dependencies = [
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "windows-link",
 ]
 
@@ -2836,7 +2836,7 @@ dependencies = [
  "concurrent-queue",
  "hermit-abi",
  "pin-project-lite",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "windows-sys 0.61.2",
 ]
 
@@ -3165,15 +3165,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.4"
+version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
 dependencies = [
  "bitflags 2.13.1",
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3370,9 +3370,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -3530,7 +3530,7 @@ dependencies = [
 
 [[package]]
 name = "snapshot"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "counter-server",
  "eui-client",
@@ -3755,8 +3755,8 @@ dependencies = [
  "fastrand",
  "getrandom 0.3.4",
  "once_cell",
- "rustix 1.1.4",
- "windows-sys 0.52.0",
+ "rustix 1.1.6",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4198,7 +4198,7 @@ checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
 dependencies = [
  "cc",
  "downcast-rs",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "scoped-tls",
  "smallvec",
  "wayland-sys",
@@ -4211,7 +4211,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073"
 dependencies = [
  "bitflags 2.13.1",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "wayland-backend",
  "wayland-scanner",
 ]
@@ -4233,7 +4233,7 @@ version = "0.31.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a52d18780be9b1314328a3de5f930b73d2200112e3849ca6cb11822793fb34d"
 dependencies = [
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "wayland-client",
  "xcursor",
 ]
@@ -4532,7 +4532,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4951,7 +4951,7 @@ dependencies = [
  "libc",
  "log",
  "os_pipe",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "thiserror 2.0.20",
  "tree_magic_mini",
  "wayland-backend",
@@ -4982,7 +4982,7 @@ dependencies = [
  "libc",
  "libloading",
  "once_cell",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "x11rb-protocol",
 ]
 
@@ -5025,7 +5025,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "counter-server",
  "eui-client",
@@ -5041,7 +5041,7 @@ dependencies = [
 
 [[package]]
 name = "xtask-web"
-version = "0.12.0"
+version = "0.12.1"
 
 [[package]]
 name = "yazi"
@@ -5071,7 +5071,7 @@ dependencies = [
  "hex",
  "libc",
  "ordered-stream",
- "rustix 1.1.4",
+ "rustix 1.1.6",
  "serde",
  "serde_repr",
  "tracing",

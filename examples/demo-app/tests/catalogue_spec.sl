@@ -1,6 +1,6 @@
 # The pure halves of the newer widgets, tested without a client.
 #
-#   soli tests/catalogue_spec.sl
+#   soli test tests/catalogue_spec.sl
 #
 # A filter builder is the one widget here whose correctness is not visible in
 # a screenshot: it draws a tree, and every control it draws sends the dotted
@@ -10,6 +10,22 @@
 # The definitions are copied in by `tools/sync_split_spec.py`.
 
 # ---- copied from the catalogue, do not edit ----
+
+def nav_push(state, key)
+  st = (state["nav_stack"] ?? ["home"]).concat([key])
+  state.merge({"nav_stack": st, "nav_dir": "push"})
+end
+
+def nav_pop(state)
+  st = state["nav_stack"] ?? ["home"]
+  return state if st.length() <= 1
+  state.merge({"nav_stack": st.slice(0, st.length() - 1), "nav_dir": "pop"})
+end
+
+def nav_top(state)
+  st = state["nav_stack"] ?? ["home"]
+  st[st.length() - 1]
+end
 
 def filter_at(tree, path)
   return tree if path.to_s == ""
@@ -382,3 +398,11 @@ FP = field_props("Legal name", "", false, {"placeholder": "Meridian Trading Ltd"
 check("a form field hands it to the control", FP["placeholder"], "Meridian Trading Ltd")
 check("beside the hint under it, which is not the same thing", FP["description"], "As registered")
 check("and a field that names none says nothing", field_props("Legal name", "", false, {})["placeholder"].nil?, true)
+
+NAV_ROOT = {"user": "Ada"}
+NAV_NEXT = nav_push(NAV_ROOT, "settings")
+check("push opens the page", nav_top(NAV_NEXT), "settings")
+check("push keeps the previous state intact", nav_top(NAV_ROOT), "home")
+check("pop returns home", nav_top(nav_pop(NAV_NEXT)), "home")
+check("pop preserves unrelated state", nav_pop(NAV_NEXT)["user"], "Ada")
+check("pop at the root does nothing", nav_pop(NAV_ROOT), NAV_ROOT)

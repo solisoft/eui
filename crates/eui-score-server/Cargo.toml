@@ -15,8 +15,8 @@ name = "eui_score_server"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-eui-score = { path = "../eui-score", version = "0.12.0" }
-eui-math = { path = "../eui-math", version = "0.12.0" }
+eui-score = { path = "../eui-score", version = "0.12.1" }
+eui-math = { path = "../eui-math", version = "0.12.1" }
 serde_json = "1"
 
 [lints]

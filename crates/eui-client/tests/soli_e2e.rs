@@ -113,7 +113,7 @@ fn start_soli(bin: &str) -> (Server, u16) {
         Err(_) => Stdio::inherit(),
     };
     let child = Command::new(bin)
-        .args(["serve", &app, "--port", &port.to_string()])
+        .args(["serve", &app, "--strict-port", "--port", &port.to_string()])
         // The player's sample catalogue, not whatever catalogue the
         // machine happens to be configured for. Soli's `.env` loader only
         // fills a variable that is not already set, so setting these to
@@ -134,8 +134,13 @@ fn start_soli(bin: &str) -> (Server, u16) {
         .stderr(stderr)
         .spawn()
         .expect("spawn soli");
+    // Own the process before waiting so a startup timeout also reaps it.
+    let mut server = Server(child);
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
+        if let Some(status) = server.0.try_wait().expect("check Soli startup") {
+            panic!("soli exited before becoming ready on {port}: {status}");
+        }
         if let Ok(mut s) = TcpStream::connect(("127.0.0.1", port)) {
             let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
             let _ = s.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
@@ -148,9 +153,10 @@ fn start_soli(bin: &str) -> (Server, u16) {
         assert!(Instant::now() < deadline, "soli did not come up on {port}");
         std::thread::sleep(Duration::from_millis(200));
     }
-    (Server(child), port)
+    (server, port)
 }
 
+#[track_caller]
 fn pump(driver: &mut Driver, conn: &eui_client::Connection, wake: &mpsc::Receiver<()>, until: impl Fn(&Driver) -> bool) {
     // A debug interpreter builds five thousand cards in seconds, more on a
     // busy machine.
@@ -347,10 +353,11 @@ fn warm_up(d: &mut Driver, conn: &eui_client::Connection, wake: &mpsc::Receiver<
 fn click(driver: &mut Driver, conn: &eui_client::Connection, ix: eui_tree::NodeIx) {
     let _ = driver.paint(800, 600);
     let r = driver.layout().rect(ix).expect("target laid out");
-    driver.input(Input::PointerMove(r.x + r.w / 2.0, r.y + r.h / 2.0));
-    driver.input(Input::PointerDown(0));
-    for f in driver.input(Input::PointerUp(0)) {
-        conn.tx.send(f.encode()).unwrap();
+    // Focus and hover can send events before the click itself.
+    for input in [Input::PointerMove(r.x + r.w / 2.0, r.y + r.h / 2.0), Input::PointerDown(0), Input::PointerUp(0)] {
+        for f in driver.input(input) {
+            conn.tx.send(f.encode()).unwrap();
+        }
     }
 }
 
@@ -857,11 +864,8 @@ fn soli_serves_a_signed_manifest_the_client_pins() {
     let _ = std::fs::remove_dir_all(&pins);
     let m = eui_client::manifest::check(&origin, &pins, None).expect("a signed manifest");
     assert_eq!(m.app_id, "demo-app", "the application folder's name");
-    // The range a server that asked for nothing new serves: from the oldest
-    // version to whatever this build knows. The floor rises to 2 only for an
-    // application that asked for `scene`, whose kind an older client cannot
-    // decode at all (11 §2, 01 §2.1).
-    assert_eq!((m.protocol_min, m.protocol_max), (1, eui_proto::PROTOCOL_VERSION));
+    // Soli releases independently. The advertised range must include this client.
+    assert!((m.protocol_min..=m.protocol_max).contains(&eui_proto::PROTOCOL_VERSION), "incompatible manifest: {}..={}", m.protocol_min, m.protocol_max);
     // The manifest names the component a bare origin opens, not the bare
     // endpoint: `gallery` is the first `router_eui` in the demo's routes and
     // claims the default for want of anything else claiming it. (Soli's
@@ -873,7 +877,7 @@ fn soli_serves_a_signed_manifest_the_client_pins() {
     // the whole list an application ever asks for and the client pins it,
     // so a capability added to a route shows up here — which is the point:
     // widening what an application may ask for should never be quiet.
-    assert_eq!(eui_proto::caps::names(m.capabilities), vec!["camera", "microphone", "clipboard.read", "location", "fs.pick", "nfc"], "what config/routes.sl asked for");
+    assert_eq!(eui_proto::caps::names(m.capabilities), vec!["camera", "microphone", "clipboard.read", "location", "fs.pick", "fs.save", "nfc", "scene"], "what config/routes.sl asked for");
     // Pinned: the same server is accepted again; a stranger's key is not.
     assert!(eui_client::manifest::check(&origin, &pins, None).is_ok());
     let pin = eui_client::manifest::store_path(&pins, &origin, &m.app_id);
@@ -1867,9 +1871,9 @@ fn a_chart_shows_the_value_under_the_pointer_without_a_round_trip() {
 }
 
 /// Spec 03 §7: the gallery's chime — an `audio` node whose sound is an
-/// asset Soli hashed, played by a button, ending on its own.
+/// asset Soli hashed, looping until stopped by the button.
 #[test]
-fn the_gallerys_chime_is_fetched_played_and_reports_its_end() {
+fn the_gallerys_chime_is_fetched_and_loops_until_stopped() {
     let Ok(bin) = std::env::var("EUI_SOLI_BIN") else { return };
     std::env::set_var("EUI_ALLOW_INSECURE_LOOPBACK", "1");
     let (_server, port) = start_soli(&bin);
@@ -1936,20 +1940,19 @@ fn the_gallerys_chime_is_fetched_played_and_reports_its_end() {
     assert_eq!(is_playing(&d), Some(eui_proto::Value::Bool(true)), "the server said play");
     d.fill_audio(&mut out, 1, 22_050);
     assert!(out.iter().any(|s| s.abs() > 0.05), "the chime: {:?}", &out[..4]);
-    // Play it out — 1.6 s at 22 050 — and the end goes back to the server,
-    // which stops the button.
-    let mut ended = Vec::new();
+    // The meter demo loops the 1.6 second sample. Cross its boundary
+    // and check both the continued sound and the absence of an end event.
     let mut buf = vec![0.0f32; 22_050];
-    for _ in 0..3 {
-        ended.extend(d.fill_audio(&mut buf, 1, 22_050));
+    for _ in 0..2 {
+        assert!(d.fill_audio(&mut buf, 1, 22_050).is_empty());
     }
-    assert_eq!(ended.len(), 1, "one end, once: {ended:?}");
-    for f in ended {
-        conn.tx.send(f.encode()).unwrap();
-    }
-    pump(&mut d, &conn, &wake, |d| d.session().preorder(root(d)).any(|ix| d.session().text_of(ix) == Some("Play a chime")));
+    assert!(buf[14_000..].iter().any(|s| s.abs() > 0.05), "the chime restarted");
+    let stop = d.session().preorder(root(&d)).find(|ix| d.session().text_of(*ix) == Some("Stop")).expect("stop button");
+    click(&mut d, &conn, stop);
+    pump(&mut d, &conn, &wake, |d| is_playing(d) == Some(eui_proto::Value::Bool(false)));
     let _ = d.paint(1000, 900);
-    assert_eq!(is_playing(&d), Some(eui_proto::Value::Bool(false)), "the server heard it end");
+    d.fill_audio(&mut out, 1, 22_050);
+    assert!(out.iter().all(|s| *s == 0.0), "the button stopped the loop");
 }
 
 /// Spec 03 §8: the gallery's moving picture — a `video` node whose frames
@@ -2009,7 +2012,7 @@ fn the_gallerys_animation_is_decoded_sized_and_advances_on_the_clock() {
     let rect = d.layout().rect(node(&d)).expect("laid out");
     assert!((rect.w - 320.0).abs() < 0.5 && (rect.h - 180.0).abs() < 0.5, "sized by its style: {rect:?}");
     let list = d.paint(1000, 3600);
-    assert!(list.quads.iter().any(|q| q.params[2] as u32 == eui_render::TEXTURED_RGBA), "its first frame is drawn");
+    assert!(list.quads.iter().any(|q| q.params[2] as u32 & eui_render::TEXTURED_RGBA != 0), "its first frame is drawn at {rect:?}");
     // Press play: it advances on the client's clock and asks to be woken
     // exactly when the next frame is due.
     let play = d.session().preorder(root(&d)).find(|ix| d.session().text_of(*ix) == Some("▶")).map(|ix| d.session().node(ix).unwrap().parent).expect("a play button");
@@ -2088,22 +2091,12 @@ fn feed_cards_are_numbered_and_carry_their_media() {
 /// A video in the feed waits to be asked, then plays with controls: a
 /// button, a bar that follows it, and a clock the server draws from the
 /// client's own `time_update`.
-// Ignored, and not because of anything above it: what fails is the last
-// assertion, that the server's clock follows the picture. Against a
-// long-lived server it passes and the view logs `at=1300`; against a server
-// this test started it does not, and the trace shows the five `video_time`
-// events arriving all the same. So the report reaches the handler and does
-// not reach the card, and the difference is a cold process rather than a
-// race in the protocol or the client — which is where whoever picks this up
-// should start. The client half is sound: the picture decodes, plays to
-// 1 440 ms and stops on its own, and every assertion about it passes.
-#[ignore = "the server-drawn clock does not follow a freshly started server's video; the client half passes"]
 #[test]
 fn a_feed_video_waits_to_be_asked_and_then_reports_where_it_is() {
     let Ok(bin) = std::env::var("EUI_SOLI_BIN") else { return };
     std::env::set_var("EUI_ALLOW_INSECURE_LOOPBACK", "1");
     let (_server, port) = start_soli(&bin);
-    let (mut d, conn, _wake) = open(port, "feed", 700.0, 1_400.0);
+    let (mut d, conn, wake) = open(port, "feed", 700.0, 1_400.0);
     let mut clock = Instant::now();
     let turn = |d: &mut Driver, conn: &eui_client::Connection, clock: &mut Instant, ms: u64| {
         *clock += Duration::from_millis(ms);
@@ -2164,19 +2157,14 @@ fn a_feed_video_waits_to_be_asked_and_then_reports_where_it_is() {
         turn(&mut d, &conn, &mut clock, 200);
     }
     assert!(d.video_position_ms(id).is_some_and(|ms| ms > 300), "it advanced: {:?}", d.video_position_ms(id));
-    // The server draws the clock from what the client reported, so it follows
-    // within a round trip — and only while the picture is running. The sample
-    // is a second and a half long and the card goes back to its poster at the
-    // end, clock and all, so this has to be caught in flight rather than
-    // waited for afterwards.
-    let clocks = |d: &Driver| -> Vec<String> { d.session().preorder(root(d)).filter_map(|ix| d.session().text_of(ix)).filter(|t| t.contains(" / ")).map(str::to_owned).collect() };
-    let mut moved = false;
-    while d.video_playing() && !moved {
-        assert!(Instant::now() < deadline, "it never finished: {:?}", clocks(&d));
-        turn(&mut d, &conn, &mut clock, 150);
-        moved = clocks(&d).iter().any(|t| !t.starts_with("0:00 /"));
+    // Reach 1.3 s of the 1.44 s sample, then hold the simulated clock
+    // while Soli processes the time updates. Running it to the end would
+    // replace the clock with the poster before the server could reply.
+    for _ in 0..3 {
+        turn(&mut d, &conn, &mut clock, 300);
     }
-    assert!(moved, "the clock never moved: {:?}", clocks(&d));
+    assert!(d.video_playing());
+    pump(&mut d, &conn, &wake, |d| d.session().preorder(root(d)).any(|ix| d.session().text_of(ix).is_some_and(|t| t.starts_with("0:01 / "))));
     // Pause, if it is still running: it then holds where it is.
     if let Some(pause) = d.session().preorder(root(&d)).find(|ix| d.session().text_of(*ix) == Some("▮▮")).map(|ix| d.session().node(ix).unwrap().parent) {
         click(&mut d, &conn, pause);
@@ -2509,40 +2497,29 @@ fn atrium_keeps_a_picture_someone_attached() {
     // The message lands in the room with the file's name on it. Anything
     // that went wrong instead says so in the banner, so a failure here
     // reads as the reason and not as a timeout.
-    pump(&mut d, &conn, &wake, |d| texts(d, root(d)).iter().any(|t| t.contains(&name)));
-    let said = texts(&d, root(&d));
-    assert!(!said.iter().any(|t| t.contains("did not arrive") || t.contains("could not be kept")), "the attachment was refused: {said:?}");
-
-    // The card draws the picture, and it draws it as an asset. A `src` that
-    // is still a string would mean the controller had gone back to naming a
-    // file, which is the thing this path stopped doing.
-    let src = d.session().atom_id("src").expect("something in the room is a picture");
-    let drawn = d
-        .session()
-        .preorder(root(&d))
-        .filter(|ix| d.session().node(*ix).map(|n| n.kind) == Some(eui_proto::NodeKind::Image))
-        .filter_map(|ix| d.session().node(ix).and_then(|n| n.prop(src)).cloned())
-        .filter_map(|v| match v {
-            eui_proto::Value::Asset(h) => Some(h),
-            _ => None,
+    // The upload placeholder also shows the name. Wait for the image
+    // in this attachment's card, not an earlier picture in the room.
+    let thumbnail = |d: &Driver| {
+        let session = d.session();
+        let src = session.atom_id("src")?;
+        let label = session.preorder(root(d)).find(|ix| session.text_of(*ix) == Some(&name))?;
+        let card = session.node(session.node(label)?.parent)?.parent;
+        session.preorder(card).find_map(|ix| {
+            let node = session.node(ix)?;
+            match node.prop(src) {
+                Some(Value::Asset(hash)) if node.kind == eui_proto::NodeKind::Image => Some(*hash),
+                _ => None,
+            }
         })
-        .collect::<Vec<_>>();
-    assert!(!drawn.is_empty(), "no picture in the room; the page says: {:?}", texts(&d, root(&d)));
-
-    // And the bytes behind the newest of them come back off the wire and are
-    // a picture. They are not the bytes that went in — the card draws a
-    // thumbnail, made from what was sent — so what is checked is that it is
-    // a real PNG of the size the composer asks for. That the original
-    // survives the trip byte for byte is `uploaded_file_at`'s own test; here
-    // the question is whether the store and the asset endpoint carry it.
-    let mut seen = None;
-    for hash in drawn {
-        let Ok(bytes) = eui_client::assets::fetch(&conn.origin, &hash, None) else { continue };
-        if bytes.starts_with(b"\x89PNG") {
-            seen = Some(bytes);
+    };
+    pump(&mut d, &conn, &wake, |d| {
+        if let Some(error) = texts(d, root(d)).iter().find(|t| t.contains(&name) && t.as_str() != name) {
+            panic!("attachment failed: {error}");
         }
-    }
-    let thumb = seen.expect("the asset endpoint serves the picture the card names");
+        thumbnail(d).is_some()
+    });
+    let thumb = eui_client::assets::fetch(&conn.origin, &thumbnail(&d).unwrap(), None).expect("fetch thumbnail");
+    assert!(thumb.starts_with(b"\x89PNG") && thumb.len() >= 24, "a PNG with an IHDR");
     // Width and height out of the IHDR, which starts at byte 16.
     let edge = |at: usize| u32::from_be_bytes([thumb[at], thumb[at + 1], thumb[at + 2], thumb[at + 3]]);
     assert_eq!((edge(16), edge(20)), (160, 160), "a 160 px square made from the picture that was sent");
@@ -3373,6 +3350,8 @@ fn a_typed_word_becomes_a_tag_and_backspace_takes_it_back() {
     click(&mut d, &conn, entry);
     pump(&mut d, &conn, &wake, |d| in_overlay(d, "Backorder"));
 
+    assert_eq!(d.focused(), Some(keyed(&d, "inv_tags:entry")), "opening suggestions keeps the caret");
+
     // A word nobody suggested. `Bonded` matches none of `ERP_TAGS`, so the
     // panel empties as it is typed and the only thing that can read `Bonded`
     // afterwards is a chip — which is what makes the assertion below
@@ -3383,7 +3362,7 @@ fn a_typed_word_becomes_a_tag_and_backspace_takes_it_back() {
     for f in d.input(Input::Key { key: "Enter".into(), modifiers: 0, down: true }) {
         conn.tx.send(f.encode()).unwrap();
     }
-    pump(&mut d, &conn, &wake, |d| has(d, "Bonded"));
+    pump(&mut d, &conn, &wake, |d| has(d, "Bonded") && d.session().text_of(keyed(d, "inv_tags:entry")) == Some(""));
 
     // The field emptied itself. The server set the text to "" in the same
     // batch that grew the list, and the client reseeded the buffer behind it

@@ -22,6 +22,9 @@
                 nothing is fetched until you ask for it.
             </p>
 
+            <p>
+                Also running in a page: <a href="/demo/score">a score editor</a>, music notation engraved on the server as LilyPond engraves it.
+            </p>
         </div>
 
         <figure class="demo" data-eui data-component="gallery"
