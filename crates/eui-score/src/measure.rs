@@ -1,7 +1,7 @@
 //! A staff's events cut into bars, with what each note's heads print
 //! (`eui_builders_score.sl`, "Bars").
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use crate::parse::{modulo, refuse, Clef, Ev, Head, Kind, Sign, Words};
 use crate::{ScoreError, WHOLE};
@@ -545,18 +545,15 @@ pub(crate) fn measures_keeping(events: &[Ev], keep: Option<&[(i64, i64)]>) -> Re
     let mut tick_at = 0;
     let mut poly: Option<Poly> = None;
     let compress = events.iter().any(|ev| ev.k == Kind::Compress);
-    let mut flat: Vec<Ev> = Vec::new();
-    for ev in events {
+    // Clone each event directly into the current bar. Only a split event
+    // needs a stack for the pieces that precede the next source event.
+    let mut source = events.iter().cloned();
+    let mut pending = Vec::new();
+    while let Some(mut ev) = pending.pop().or_else(|| source.next()) {
         if ev.k == Kind::Rest && ev.count > 1 && !compress {
-            for _ in 0..ev.count {
-                flat.push(Ev { count: 1, ..ev.clone() });
-            }
-        } else {
-            flat.push(ev.clone());
+            pending.push(Ev { count: ev.count - 1, ..ev.clone() });
+            ev.count = 1;
         }
-    }
-    let mut queue: VecDeque<Ev> = flat.into();
-    while let Some(mut ev) = queue.pop_front() {
         if ev.k == Kind::Tempo {
             tempo = ev.tempo.clone();
             continue;
@@ -888,7 +885,7 @@ pub(crate) fn measures_keeping(events: &[Ev], keep: Option<&[(i64, i64)]>) -> Re
         }
         if ev.count > 1 && keep.is_some_and(|k| !k.contains(&(tick_at, ev.count))) {
             for _ in 1..ev.count {
-                queue.push_front(Ev { count: 1, ..ev.clone() });
+                pending.push(Ev { count: 1, ..ev.clone() });
             }
             ev.count = 1;
         }
@@ -911,7 +908,7 @@ pub(crate) fn measures_keeping(events: &[Ev], keep: Option<&[(i64, i64)]>) -> Re
             let mut rest = ev.clone();
             rest.ticks -= room;
             ev.ticks = room;
-            queue.push_front(rest);
+            pending.push(rest);
         }
         if pos + ev.ticks > bars[ci].length && !cadenza && ev.tuplet.is_none() && ev.scale.is_none() && ev.mm.is_none() && matches!(ev.k, Kind::Note | Kind::Rest) {
             // A note longer than what is left of its bar is cut at the bar
@@ -922,7 +919,7 @@ pub(crate) fn measures_keeping(events: &[Ev], keep: Option<&[(i64, i64)]>) -> Re
                 let mut pieces = pieces.into_iter();
                 if let Some(first) = pieces.next() {
                     for piece in pieces.rev() {
-                        queue.push_front(piece);
+                        pending.push(piece);
                     }
                     ev = first;
                 }

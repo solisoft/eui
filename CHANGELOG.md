@@ -22,6 +22,17 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-12
+
+### Fixed
+
+- Large scores render faster on screen and on paper. The engraver reuses
+  slur calculations, skips beam positions that cannot improve the result
+  and processes events without copying the entire part up front.
+- This patch includes the [0.12.1 fixes](https://github.com/solisoft/eui/blob/v0.12.2/CHANGELOG.md#0121---2026-12-12)
+  for rendering, focus, Markdown and uploads, plus the interactive editor
+  at `/demo/score`. Protocol 12 is unchanged.
+
 ## [0.12.1] - 2026-12-12
 
 ### Added

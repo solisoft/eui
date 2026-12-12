@@ -295,7 +295,17 @@ fn best(weigh: &Weigher<'_>, start: (f64, f64), left: (f64, f64), right: (f64, f
                     continue;
                 }
             }
-            let mut cost = weigh.cost((l, r));
+            // All remaining penalties are nonnegative. Reject a losing
+            // slant before walking every stem and staff line.
+            let slant = weigh.slant_cost((l, r));
+            if slant >= found.0 {
+                continue;
+            }
+            let mut cost = weigh.stems_cost((l, r)) + slant;
+            if cost >= found.0 {
+                continue;
+            }
+            cost += weigh.lines_cost((l, r));
             if with_keepouts {
                 cost += weigh.keepouts((l, r));
             }
@@ -321,10 +331,6 @@ struct Weigher<'a> {
 }
 
 impl Weigher<'_> {
-    fn cost(&self, ends: (f64, f64)) -> f64 {
-        self.stems_cost(ends) + self.slant_cost(ends) + self.lines_cost(ends)
-    }
-
     /// Stems too short, and how far from comfortable each side's are on average.
     fn stems_cost(&self, (l, r): (f64, f64)) -> f64 {
         let mut short = 0.0;

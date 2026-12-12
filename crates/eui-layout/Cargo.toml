@@ -8,9 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-eui-proto = { path = "../eui-proto", version = "0.12.1" }
-eui-tree = { path = "../eui-tree", version = "0.12.1" }
-eui-theme = { path = "../eui-theme", version = "0.12.1" }
+eui-proto = { path = "../eui-proto", version = "0.12.2" }
+eui-tree = { path = "../eui-tree", version = "0.12.2" }
+eui-theme = { path = "../eui-theme", version = "0.12.2" }
 
 [lints]
 workspace = true

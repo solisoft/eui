@@ -1027,39 +1027,84 @@ fn slur_plain(width: f64) -> f64 {
 /// on the side of what is in its way more than on the other, and never
 /// more than twice as high on one side as on the other.
 pub(crate) fn slur_bow(avoid: &[(f64, f64, f64)], xa: f64, ya: f64, xb: f64, yb: f64, s: f64) -> Bow {
-    let w = xb - xa;
-    let inset = w * 0.25;
-    let (mut ca, mut cb) = (slur_plain(w), slur_plain(w));
-    for &(px, py, clear) in avoid {
-        if px <= xa + 0.05 || px >= xb - 0.05 {
-            continue;
-        }
-        // Where along the curve it passes `px`: its x grows with t.
-        let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
-        for _ in 0..22 {
+    SlurSpan::new(avoid, xa, xb).bow(ya, yb, s)
+}
+
+// Raising a tip changes its x only when it passes the stem. All lifts
+// sharing the same two x positions use the same cubic inversion for each
+// obstacle. Keep those coefficients local to the slur being placed.
+struct SlurSpan {
+    xa: f64,
+    xb: f64,
+    plain: f64,
+    points: Vec<SlurPoint>,
+}
+
+struct SlurPoint {
+    py: f64,
+    clear: f64,
+    along: f64,
+    b1: f64,
+    b2: f64,
+}
+
+impl SlurSpan {
+    fn new(avoid: &[(f64, f64, f64)], xa: f64, xb: f64) -> Self {
+        let w = xb - xa;
+        let inset = w * 0.25;
+        let mut points = Vec::with_capacity(avoid.len());
+        for &(px, py, clear) in avoid {
+            if px <= xa + 0.05 || px >= xb - 0.05 {
+                continue;
+            }
+            // Where along the curve it passes `px`: its x grows with t.
+            let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+            for _ in 0..22 {
+                let t = (lo + hi) / 2.0;
+                let u = 1.0 - t;
+                let x = xa * u * u * u + 3.0 * (xa + inset) * u * u * t + 3.0 * (xb - inset) * u * t * t + xb * t * t * t;
+                if x < px {
+                    lo = t;
+                } else {
+                    hi = t;
+                }
+            }
             let t = (lo + hi) / 2.0;
             let u = 1.0 - t;
-            let x = xa * u * u * u + 3.0 * (xa + inset) * u * u * t + 3.0 * (xb - inset) * u * t * t + xb * t * t * t;
-            if x < px {
-                lo = t;
-            } else {
-                hi = t;
+            let along = 3.0 * t * t - 2.0 * t * t * t;
+            let (b1, b2) = (3.0 * u * u * t, 3.0 * u * t * t);
+            points.push(SlurPoint { py, clear, along, b1, b2 });
+        }
+        Self { xa, xb, plain: slur_plain(w), points }
+    }
+
+    fn bow(&self, ya: f64, yb: f64, s: f64) -> Bow {
+        let (xa, xb) = (self.xa, self.xb);
+        let inset = (xb - xa) * 0.25;
+        let (mut ca, mut cb) = (self.plain, self.plain);
+        for &SlurPoint { py, clear, along, b1, b2 } in &self.points {
+            let chord = ya + (yb - ya) * along;
+            let short = clear + RULE.curve_mid / 2.0 + s * (py - chord) - (b1 * ca + b2 * cb);
+            if short > 0.0 {
+                let k = short / (b1 * b1 + b2 * b2).max(1e-9);
+                ca += k * b1;
+                cb += k * b2;
             }
         }
-        let t = (lo + hi) / 2.0;
-        let u = 1.0 - t;
-        // There, y = chord + s · (b1 · ca + b2 · cb).
-        let chord = ya + (yb - ya) * (3.0 * t * t - 2.0 * t * t * t);
-        let (b1, b2) = (3.0 * u * u * t, 3.0 * u * t * t);
-        let short = clear + RULE.curve_mid / 2.0 + s * (py - chord) - (b1 * ca + b2 * cb);
-        if short > 0.0 {
-            let k = short / (b1 * b1 + b2 * b2).max(1e-9);
-            ca += k * b1;
-            cb += k * b2;
-        }
+        let least = ca.max(cb) / 2.0;
+        Bow { xa, ya, xb, yb, ca: ca.max(least), cb: cb.max(least), inset }
     }
-    let least = ca.max(cb) / 2.0;
-    Bow { xa, ya, xb, yb, ca: ca.max(least), cb: cb.max(least), inset }
+}
+
+fn slur_candidates(avoid: &[(f64, f64, f64)], s: f64) -> impl FnMut(f64, f64, f64, f64) -> Bow + '_ {
+    let mut spans: Vec<SlurSpan> = Vec::new();
+    move |xa, ya, xb, yb| {
+        let index = spans.iter().position(|span| span.xa == xa && span.xb == xb).unwrap_or_else(|| {
+            spans.push(SlurSpan::new(avoid, xa, xb));
+            spans.len() - 1
+        });
+        spans[index].bow(ya, yb, s)
+    }
 }
 
 /// What an arch higher than its width's costs: little for a little, and
@@ -1166,6 +1211,7 @@ fn slur(lines: &mut [Line], bars: &[Bar], notes: &[At], ends: (At, At), kind: Cu
         let rise = slur_head(l, over) - slur_head(f, over);
         let beams = tips.0.beamed || tips.1.beamed;
         let stems = tips.0.stem.is_some() || tips.1.stem.is_some();
+        let mut candidate = slur_candidates(&avoid, s);
         let mut best: Option<(f64, Bow)> = None;
         for la in SLUR_LIFTS {
             for lb in SLUR_LIFTS {
@@ -1173,7 +1219,7 @@ fn slur(lines: &mut [Line], bars: &[Bar], notes: &[At], ends: (At, At), kind: Cu
                 if xb - xa <= 0.2 {
                     continue;
                 }
-                let bow = slur_bow(&avoid, xa, ya, xb, yb, s);
+                let bow = candidate(xa, ya, xb, yb);
                 let dy = yb - ya;
                 let mut cost = tips.0.pull * la + tips.1.pull * lb + slur_height_cost(&bow);
                 cost += SLUR_STEEPER * (dy.abs() - rise.abs() - 0.2 - if beams { 1.0 } else { 0.0 }).max(0.0);
@@ -1203,6 +1249,7 @@ fn slur(lines: &mut [Line], bars: &[Bar], notes: &[At], ends: (At, At), kind: Cu
     let start = lines[l.sys].prefix - 0.6;
     for (sys, tip, left, other, piece) in [(f.sys, tips.0, true, end, 0), (l.sys, tips.1, false, start, 1)] {
         let avoid = avoid_on(sys, drawn);
+        let mut candidate = slur_candidates(&avoid, s);
         let mut best: Option<(f64, Bow)> = None;
         for lift in SLUR_LIFTS {
             let (x, y) = tip.at(lift, s, left);
@@ -1214,7 +1261,7 @@ fn slur(lines: &mut [Line], bars: &[Bar], notes: &[At], ends: (At, At), kind: Cu
                 if xb - xa <= 0.2 {
                     continue;
                 }
-                let bow = slur_bow(&avoid, xa, ya, xb, yb, s);
+                let bow = candidate(xa, ya, xb, yb);
                 let cost = tip.pull * lift + SLUR_EDGE_STEM * open + slur_height_cost(&bow) + if on_line(y, 0.12) { SLUR_ON_LINE } else { 0.0 };
                 if best.as_ref().is_none_or(|b| cost < b.0 - 1e-9) {
                     best = Some((cost, bow));
