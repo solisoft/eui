@@ -523,7 +523,8 @@ are three different powers.
 What `file_pick` receives is `[id, name, size]` — a name and a weight, never a
 path. The bytes arrive afterwards, as the server's own `file_upload` event,
 carrying `{upload, name, content_type, size, path, error}` where `path` is in
-the session's spool and dies with the socket. **A file is not an asset**
+the socket's own spool and dies with it: closing one of two windows leaves
+the other's files alone. **A file is not an asset**
 (01 §6): keeping one is the application's decision, and `uploaded_file_at(path,
 name)` turns that path into the hash Soli's uploaders take, so the bytes go
 wherever `uploader("file", {"service": ...})` says — SoliDB, a disk, S3 —

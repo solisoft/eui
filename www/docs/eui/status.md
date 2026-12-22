@@ -1556,7 +1556,9 @@ another, and the tree is still standing with the count where it was.
 
 *The Soli side of both has since been done*, and this paragraph used to say
 otherwise long after it stopped being true. `src/serve/eui/session.rs` spools
-an `Upload` to `tmp/eui-uploads/<session>/` and posts its own `file_upload`
+an `Upload` to `tmp/eui-uploads/<session>-<socket>/`, one directory per
+window (through Soli 3.7.5 two windows of one person shared one, and the first
+to close deleted the other's files), and posts its own `file_upload`
 event when the last chunk lands; `tree.rs` carries `pick` and `save`; and
 `crates/eui-client/tests/soli_e2e.rs` drives the whole path against a live
 server. What an application does with a spooled file is its own decision —

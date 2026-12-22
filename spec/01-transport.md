@@ -557,6 +557,12 @@ A session id is a bearer credential for the whole session: it MUST come
 from a CSPRNG, and it MUST NOT be handed to a second socket while a first
 is still on it.
 
+Two windows of one person are two sessions, though they carry the same
+cookie. A server MAY run one instance of the application for both. One that
+does MUST NOT tell the application that the person left, nor start counting
+down what it keeps for them, before the **last** of those sockets has closed:
+closing one window says nothing about the other.
+
 Because a batch already applied may be replayed, a client MUST ignore a
 batch whose sequence it has already applied, and ack it again. Ops are not
 all idempotent — a `SetText` is, an `InsertChild` is not — so this is the
@@ -611,7 +617,10 @@ than filling a frame with a file.
 **`Upload` (C→S)** carries a file the person picked. `id` is the upload id
 the client minted and named in the `file_pick` event that opened it
 ([`06-events.md`](06-events.md) §1); the metadata is in that event and never
-repeated here. A server MUST NOT accept an `Upload` for an id it has not
+repeated here. The id is unique to the socket it travels on and to nothing
+wider: two windows of one person mint the same ones, so a server MUST keep
+their files apart, and MUST NOT discard one window's when the other closes.
+A server MUST NOT accept an `Upload` for an id it has not
 seen announced, and a client MUST NOT send one for a `pick` the person did
 not answer.
 
