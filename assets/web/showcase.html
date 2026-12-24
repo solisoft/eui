@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>EUI example</title>
+<style>
+    body { margin: 0; overflow: hidden; }
+    .demo__stage { height: 100vh; }
+    canvas { display: block; touch-action: none; }
+    p { position: absolute; inset: auto 0 0; padding: 8px; margin: 0;
+        background: #151922; color: white; font: 14px system-ui; }
+    [hidden] { display: none; }
+</style>
+<div data-eui>
+    <div class="demo__stage">
+        <canvas hidden class="demo__canvas" id="sample" tabindex="0" aria-label="Live example"></canvas>
+        <button hidden class="demo__run"></button>
+        <p class="demo__note" role="status">Loading EUI…</p>
+    </div>
+</div>
+<script type="module">
+    const query = new URLSearchParams(location.search);
+    const example = query.get("example");
+    const note = document.querySelector("p");
+    const timer = setTimeout(() => {
+        note.textContent = "Connection unavailable. Restart to try again.";
+    }, 12000);
+    document.querySelector("canvas").addEventListener("eui:frame", () => clearTimeout(timer));
+    try {
+        if (!/^[a-z0-9_]+$/.test(example || "")) throw Error();
+        document.querySelector("[data-eui]").dataset.component = "showcase?example=" + example;
+        await import("./eui-embed.js?v=" + encodeURIComponent(query.get("v")));
+        document.querySelector("button").click();
+    } catch {
+        clearTimeout(timer);
+        note.textContent = "Could not load the EUI client. Restart to try again.";
+    }
+</script>
+</html>

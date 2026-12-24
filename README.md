@@ -256,7 +256,57 @@ Android will not `exec` a second binary out of an application's own storage
 and iOS has no `exec` at all, so spec 08 §10's confined worker does not
 exist there.
 
+## Desktop commands
+
+Open **Ctrl+K** (**Cmd+K** on macOS) and type part of a command.
+Add **Shift** if the focused application uses that shortcut. Move with
+the arrows, apply with **Enter**, or cancel with **Escape**. Recent
+choices stay at the top for the current tab.
+
+- Preview accent colours, density, text size and corners. These settings
+  last for the current session. Reset appearance restores the defaults.
+- Choose Phone or Tablet to cap the application width at 390 or 768
+  logical pixels. Desktop restores the full window.
+- With two tabs open, Split view shows the next tab alongside the active
+  one. Click the right pane to bring it to the left for input. Choose
+  Desktop to exit.
+- Find labelled buttons from the application under **App**. A focused
+  text field adds editing commands. **Ctrl/Cmd+Z** undoes a local edit,
+  **Ctrl/Cmd+Shift+Z** redoes it. The field keeps up to 32 changes while
+  focused. Passwords and values over 8 KiB are excluded from history.
+  A replacement from the server starts a new history.
+
 ## Inspect a session
+
+### Live desktop inspector
+
+Press **F12** in an active desktop tab to open the native inspector.
+The panel floats over the app, keeping its viewport and zoom unchanged.
+It starts at the focused component or the root.
+
+- Choose **Pick element** or press **Ctrl+Shift+C** while the panel is open.
+  Hover to highlight the component under the pointer. Click to keep the
+  selection. That click stays in the inspector. **Escape** cancels picking.
+- Click a parent or child to navigate. Scroll over the panel to reach
+  hidden rows. Use **Move panel** to see behind it.
+- Read the box in logical pixels. Blue outlines the layout rectangle,
+  green the inset after padding and orange the outer margin. Spacing
+  runs clockwise from the top. IDs show the owner followed by the node.
+- The chart tracks up to 60 app paints in the current tab. Amber bars
+  exceed 16.67 ms. The time includes the worker round trip and excludes
+  inspector rendering, GPU work and presentation. Layouts are cumulative.
+  Session bytes count incoming messages and outgoing messages accepted by
+  the main connection, excluding separate island and asset connections.
+- Cycle the padding and radius scales to preview changes on every node
+  sharing the selected style in this session. **Reset shared style** or
+  closing the inspector restores the application style.
+- Press **F12** again or **Escape** outside picking mode to close.
+
+Opening the inspector does not start recording. The
+local worker returns numeric metadata for one component, its parent and
+up to eight children per page. It does not send text or property values.
+
+### Offline replay
 
 Open [EUI DevTools](tools/devtools/index.html) directly in a browser to
 try the built-in focus example. To record your own desktop app, run the

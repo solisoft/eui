@@ -1,0 +1,1996 @@
+[
+  {
+    "name": "Buttons",
+    "id": "buttons",
+    "entries": [
+      {
+        "id": "button_variant",
+        "signature": "<b>button_variant(label, on_click, bg, fg)</b>",
+        "description": "The engine: a keyed box whose hover and press repoint it at declared styles, with no round trip",
+        "code": "button_variant(\"Publish\", \"publish\", \"accent.base\", \"accent.on\")",
+        "revision": "ed5f68b04a"
+      },
+      {
+        "id": "secondary_button",
+        "signature": "<b>secondary_button(label, on_click)</b>",
+        "description": "surface.sunken on text.default",
+        "code": "secondary_button(\"Clear done\", \"clear_done\")",
+        "revision": "dae3b961f2"
+      },
+      {
+        "id": "danger_button",
+        "signature": "<b>danger_button(label, on_click)</b>",
+        "description": "danger.base on danger.on",
+        "code": "danger_button(\"Delete\", \"destroy\")",
+        "revision": "814bc20453"
+      },
+      {
+        "id": "ghost_button",
+        "signature": "<b>ghost_button(label, on_click)</b>",
+        "description": "No fill, accent text",
+        "code": "ghost_button(\"Dismiss ×\", \"remove\")",
+        "revision": "874dd8be5c"
+      },
+      {
+        "id": "icon_button",
+        "signature": "<b>icon_button(label, on_click, props)</b>",
+        "description": "A 28×28 square carrying props back to the handler",
+        "code": "row(\n  {\"align\": \"center\", \"gap\": 2},\n  [h2(\"September\"), icon_button(\"›\", \"nav\", {\"delta\": 1})]\n)",
+        "revision": "db29c989c2"
+      },
+      {
+        "id": "loading_button",
+        "signature": "<b>loading_button(label, on_click, key)</b>",
+        "description": "Reveals its spinner and changes its label locally, then sends the event",
+        "code": "loading_button(\"Load 5 000 more\", \"more\", \"more\")",
+        "revision": "992970629e"
+      },
+      {
+        "id": "local_button",
+        "signature": "<b>local_button(label, program, after)</b>",
+        "description": "A button whose click runs a bytecode chunk first, then a server event",
+        "code": "with_state(\n  {\"count\": n},\n  row(\n    {\"gap\": 3},\n    [local_button(\"+\", \"state.count += 1; value.text = str(state.count)\", \"save\"), keyed(\n      \"value\",\n      text(str(n), {})\n    )]\n  )\n)",
+        "revision": "e1005630f1"
+      },
+      {
+        "id": "theme_toggle",
+        "signature": "<b>theme_toggle()</b>",
+        "description": "Light and dark, decided on the client; the server is never told",
+        "code": "theme_toggle()",
+        "revision": "e6ba10c081"
+      },
+      {
+        "id": "split_button",
+        "signature": "<b>split_button(label, on_click, o)</b>",
+        "description": "The default and the rest: a primary that clicks, a caret that opens <code>o[\"items\"]</code> through <code>context_menu</code>. One decision, one tab stop",
+        "code": "split_button(\"Save\", \"save\", {\n  \"items\": [{\"id\": \"as\", \"label\": \"Save as\"}],\n  \"open\": on,\n  \"on_toggle\": \"toggle\",\n  \"on_pick\": \"pick\"\n})",
+        "revision": "b1b6962c55"
+      },
+      {
+        "id": "popconfirm",
+        "signature": "<b>popconfirm(anchor, open, o)</b>",
+        "description": "The question asked beside the control that raised it. <code>o[\"props\"]</code> ride on the confirming button, because the question is always about a particular thing &mdash; a dialog that has forgotten which row it was about is how the wrong row gets deleted",
+        "code": "popconfirm(danger_button(\"Delete\", \"toggle\"), on, {\n  \"on_cancel\": \"stop\",\n  \"on_confirm\": \"stop\",\n  \"question\": \"Delete draft?\"\n})",
+        "revision": "814bc20453"
+      },
+      {
+        "id": "toggle_group",
+        "signature": "<b>toggle_group(options, chosen, on_toggle, o)</b>",
+        "description": "<code>segmented</code> asks which one; this asks which ones. <code>chosen</code> is a list and the server owns it",
+        "code": "toggle_group([\"Bold\", \"Italic\"], chosen, \"mark\")",
+        "revision": "c74ab25702"
+      }
+    ]
+  },
+  {
+    "name": "Input and forms",
+    "id": "input",
+    "entries": [
+      {
+        "id": "checkbox",
+        "signature": "<b>checkbox(label, checked, on_toggle, props)</b>",
+        "description": "The mark's fill says its state; props say which item it was",
+        "code": "checkbox(\"Send a copy\", on, \"toggle\", {})",
+        "revision": "496e20434b"
+      },
+      {
+        "id": "switch",
+        "signature": "<b>switch(label, on, on_toggle, props)</b>",
+        "description": "A track and a knob, placed by justify",
+        "code": "switch(\"Notify me\", on, \"toggle\", {})",
+        "revision": "1d4133d21b"
+      },
+      {
+        "id": "radio",
+        "signature": "<b>radio(label, selected, on_pick, props)</b>",
+        "description": "A ring with a dot in it. It cannot be unticked: the group owns the value",
+        "code": "radio(\"Net 30\", on, \"toggle\", {})",
+        "revision": "fb78783555"
+      },
+      {
+        "id": "radio_group",
+        "signature": "<b>radio_group(options, value, on_pick, o)</b>",
+        "description": "The buttons, the radio_group role, and keys namespaced by the group's name",
+        "code": "radio_group([\"Net 30\", \"Net 60\"], choice, \"pick\", {\"key\": \"terms\"})",
+        "revision": "301f33e180"
+      },
+      {
+        "id": "textarea",
+        "signature": "<b>textarea(value, on_change, o)</b>",
+        "description": "The multi-line field. rows is a floor, not a ceiling",
+        "code": "textarea(value, \"edit\", {\"rows\": 3})",
+        "revision": "fb37531729"
+      },
+      {
+        "id": "text_link",
+        "signature": "<b>text_link(label, on_click, props)</b>",
+        "description": "Text in the accent colour that declares the link role",
+        "code": "text_link(\"Sign out\", \"sign_out\", {})",
+        "revision": "62da84cc8e"
+      },
+      {
+        "id": "field",
+        "signature": "<b>field(label, value, on_change)</b>",
+        "description": "A muted label over an input",
+        "code": "field(\"Name\", value, \"edit\")",
+        "revision": "0491616fcd"
+      },
+      {
+        "id": "form",
+        "signature": "<b>form(children, submit_label, on_submit)</b>",
+        "description": "The children, then a right-aligned submit",
+        "code": "form([field(\"Name\", value, \"edit\")], \"Save\", \"save\")",
+        "revision": "7e1b4367d5"
+      },
+      {
+        "id": "sized_input",
+        "signature": "<b>sized_input(value, on_change, width)</b>",
+        "description": "An input of a fixed width",
+        "code": "sized_input(time, \"time\", 88)",
+        "revision": "49508b7012"
+      },
+      {
+        "id": "select",
+        "signature": "<b>select(options, value, open, on_toggle, on_pick)</b>",
+        "description": "Closed, it is its anchor; open, a dropdown. The server owns open",
+        "code": "select([\n  \"EUR\",\n  \"GBP\",\n  \"USD\"\n], choice, on, \"toggle\", \"pick\")",
+        "revision": "165c69cd69"
+      },
+      {
+        "id": "select_option",
+        "signature": "<b>select_option(label, selected, on_pick)</b>",
+        "description": "One row of that dropdown",
+        "code": "select_option(\"EUR\", on, \"toggle\", 160)",
+        "revision": "b8abe8fc97"
+      },
+      {
+        "id": "dropdown",
+        "signature": "<b>dropdown(anchor, content, open)</b>",
+        "description": "A panel under its anchor; the anchor alone when closed",
+        "code": "dropdown(\n  secondary_button(\"Options\", \"toggle\"),\n  [select_option(\"Print\", false, \"pick\", 150), select_option(\"Copy\", false, \"pick\", 150)],\n  on\n)",
+        "revision": "a4ba63dc6f"
+      },
+      {
+        "id": "slider",
+        "signature": "<b>slider(value, min, max, on_set, o)</b>",
+        "description": "A 240 px track. Click sets from the pointer x, arrows nudge. The node declares <code>track: \"x\"</code> and the client owns the press, the hold and the thumb every frame &mdash; one <code>change</code> per quantised step comes back, and nothing else",
+        "code": "slider(level, 0, 100, \"level\")",
+        "revision": "65cfb76895"
+      },
+      {
+        "id": "range_slider",
+        "signature": "<b>range_slider(low, high, min, max, on_set, o)</b>",
+        "description": "Two handles on one track: <code>track_value</code> carries the pair and the fill runs between them, which is the whole difference between &ldquo;up to here&rdquo; and &ldquo;between here and here&rdquo;. Each handle is its own <code>Tab</code> stop and its own <code>slider</code> to a reader, bounded by the one beside it, so the two meet without ever swapping and without a line of code saying so. One <code>change</code> carries both ends",
+        "code": "range_slider(state[\"lo\"] ?? 20, state[\"hi\"] ?? 75, 0, 100, \"range\", {\n  \"low_label\": \"From\",\n  \"high_label\": \"To\"\n})",
+        "revision": "59ccd9f085"
+      },
+      {
+        "id": "combobox",
+        "signature": "<b>combobox(options, value, o)</b>",
+        "description": "A select you type into. Closed, the value and a chevron; open, a field at the top of the panel filters the options. <code>o</code> carries <code>query</code>, <code>open</code>, <code>at</code>, <code>on_toggle</code>, <code>on_change</code>, <code>on_pick</code>, <code>on_key</code> and <code>on_submit</code>",
+        "code": "combobox([\n  \"London\",\n  \"Lisbon\",\n  \"Paris\",\n  \"Lyon\"\n], choice, {\n  \"open\": on,\n  \"on_toggle\": \"toggle\",\n  \"on_pick\": \"pick\",\n  \"on_change\": \"edit\",\n  \"query\": value\n})",
+        "revision": "51e8381c9b"
+      },
+      {
+        "id": "combo_filter",
+        "signature": "<b>combo_filter(options, query)</b>",
+        "description": "What of a fixed list still belongs under the draft",
+        "code": "combo_filter([\"Lyon\", \"Lille\"], \"li\")",
+        "revision": "f8da73e01e"
+      },
+      {
+        "id": "multi_select",
+        "signature": "<b>multi_select(options, sel, open, on_toggle, on_pick, o)</b>",
+        "description": "Several of something. The anchor carries a chip per chosen option &mdash; each chip&rsquo;s &times; sends the same <code>on_pick</code>, because removing one <em>is</em> toggling it off &mdash; and the panel&rsquo;s rows are the listbox&rsquo;s. Picking does <strong>not</strong> shut it: that is the caller&rsquo;s handler, not the widget",
+        "code": "multi_select([\n  \"Design\",\n  \"Code\",\n  \"Docs\"\n].map(fn(x) { {\"id\": x, \"label\": x} }), {\"ids\": chosen}, on, \"toggle\", \"mark\", {\"key\": \"topics\"})",
+        "revision": "6178569d71"
+      },
+      {
+        "id": "tag_field",
+        "signature": "<b>tag_field(label, tags, draft, o)</b>",
+        "description": "A line of chips you type into, and a panel of what is still worth choosing. Unlike <code>multi_select</code> the words are not a fixed set: whatever is typed becomes a tag. <code>o[\"key\"]</code> is required; <code>o[\"suggest\"]</code> is the narrowed list, <code>o[\"at\"]</code> where the arrows are, <code>o[\"open\"]</code> whether the panel is up, <code>o[\"take_focus\"]</code> asks for the caret back for one batch. The entry claims <code>Backspace</code>, the arrows and <code>Escape</code> &mdash; not <code>Enter</code>, which arrives as a <code>submit</code> (03 &sect;3.1)",
+        "code": "tag_field(\"Labels\", chosen, value, {\n  \"key\": \"labels\",\n  \"suggest\": [\"design\", \"code\", \"docs\"],\n  \"on_change\": \"edit\",\n  \"on_add\": \"add\",\n  \"on_remove\": \"remove\"\n})",
+        "revision": "2b0d6af21f"
+      },
+      {
+        "id": "tag_option",
+        "signature": "<b>tag_option(word, lit, pos, total, o)</b>",
+        "description": "One row of that panel. <code>lit</code> is where the arrows have walked to, which is not a selection &mdash; nothing is chosen until Enter or a click",
+        "code": "tag_option(\"wgpu\", true, 0, 3, {\n  \"key\": \"tag\",\n  \"on_pick\": \"pick\"\n})",
+        "revision": "2aa6c6ac0a"
+      },
+      {
+        "id": "tag_add",
+        "signature": "<b>tag_add(tags, text, o) / tag_remove(tags, at)</b>",
+        "description": "Trim, reject empty, reject a word already there in any case, and stop at <code>o[\"max\"]</code>; <code>tag_remove</code> drops the one at <code>at</code> and an index out of range removes nothing. Both copy before they grow, so the list handed in is left alone",
+        "code": "tag_add([\"rust\"], \" GPU \")",
+        "revision": "2cb77b72ed"
+      },
+      {
+        "id": "tag_suggest",
+        "signature": "<b>tag_suggest(all, tags, draft, limit) / tag_highlight(count, at, step)</b>",
+        "description": "The words that match the draft anywhere minus the ones already chosen, capped; and where an arrow key lands, wrapping at both ends &mdash; <code>-1</code> in is &ldquo;nowhere yet&rdquo;, and a highlight left past a panel that shrank comes back inside",
+        "code": "tag_suggest([\n  \"gpu\",\n  \"wgpu\",\n  \"text\"\n], [], \"gp\", 6)",
+        "revision": "abf17bd079"
+      },
+      {
+        "id": "rating",
+        "signature": "<b>rating(value, on_set, o)</b>",
+        "description": "Stars, one control each &mdash; a <code>radio_group</code>, not one node with five meanings, so each is its own tab stop and says its own value to a reader",
+        "code": "rating(state[\"stars\"] ?? 3, \"set_stars\")",
+        "revision": "b8e7e31e3e"
+      },
+      {
+        "id": "currency_field",
+        "signature": "<b>currency_field(label, value, on_change, o)</b>",
+        "description": "The unit inside the border, so it reads as part of the value and not as a label that might belong to something else. What is typed is what is sent: grouping a number under a live caret moves the caret, and a field that moves your caret is a field you cannot type in &mdash; the grouped form goes beside it, in <code>o[\"hint\"]</code>",
+        "code": "currency_field(\"Total\", \"1500\", \"set_total\", {\n  \"unit\": \"€\",\n  \"hint\": \"1 500,00 €\"\n})",
+        "revision": "f67c1a3050"
+      },
+      {
+        "id": "kbd",
+        "signature": "<b>kbd(key) / shortcut_sheet(groups, on_close, o)</b>",
+        "description": "What the application claims of the keyboard (03 &sect;3.1), on one screen. A shortcut nobody can find is a shortcut nobody uses",
+        "code": "row({\"gap\": 1}, [kbd(\"Ctrl\"), kbd(\"K\")])",
+        "revision": "e48a4a5045"
+      },
+      {
+        "id": "field_label",
+        "signature": "<b>field_label(label)</b>",
+        "description": "A caption above a form control.",
+        "revision": "7f1922aa91",
+        "code": "field_label(\"Customer name\")"
+      },
+      {
+        "id": "select_sized",
+        "signature": "<b>select_sized(options, value, open, on_toggle, on_pick, min_width, grow, o)</b>",
+        "description": "Set a minimum width for the menu.",
+        "revision": "d308cd9849",
+        "code": "select_sized(\n  [\"Paris\", \"London\"],\n  choice.blank? ? \"Paris\" : choice,\n  on,\n  \"toggle\",\n  \"pick\",\n  150,\n  false,\n  {}\n)"
+      },
+      {
+        "id": "tag_remove",
+        "signature": "<b>tag_remove(tags, at)</b>",
+        "description": "Remove one tag by position.",
+        "revision": "ce92ae3631",
+        "code": "tag_remove([\"Design\", \"Code\"], 0)"
+      }
+    ]
+  },
+  {
+    "name": "Charts",
+    "id": "charts",
+    "entries": [
+      {
+        "id": "chart_line",
+        "signature": "<b>chart_line(values, w, h)</b>",
+        "description": "Grid, polyline, a dot per point",
+        "code": "chart_line(\"rev\", a, 320, 140)",
+        "revision": "e035a965d1"
+      },
+      {
+        "id": "chart_area",
+        "signature": "<b>chart_area(values, w, h)</b>",
+        "description": "Grid, filled area, line on top",
+        "code": "chart_area(\"rev\", a, 320, 140)",
+        "revision": "645a13f8bd"
+      },
+      {
+        "id": "chart_bar",
+        "signature": "<b>chart_bar(values, w, h)</b>",
+        "description": "Grid and bars",
+        "code": "chart_bar(\"rev\", a, 320, 140)",
+        "revision": "f8a1a83d17"
+      },
+      {
+        "id": "chart_donut",
+        "signature": "<b>chart_donut(parts, w, h)</b>",
+        "description": "One arc per part, in the four base roles",
+        "code": "chart_donut(\"mix\", [\n  5,\n  3,\n  2\n], [\"Design\", \"Code\", \"Docs\"], 172, 172)",
+        "height": 280,
+        "revision": "09f34a7b95"
+      },
+      {
+        "id": "chart_points",
+        "signature": "<b>chart_points(values, w, h)</b>",
+        "description": "The series scaled into w × h as [x, y] pairs",
+        "code": "chart_points([\n  3,\n  7,\n  4\n], 320, 120)",
+        "revision": "2eed79bddc"
+      },
+      {
+        "id": "chart_grid",
+        "signature": "<b>chart_grid(w, h)</b>",
+        "description": "Four hairlines to read a series against",
+        "code": "canvas(320, 120, chart_grid(320, 120))",
+        "revision": "c6c3d30e9a"
+      },
+      {
+        "id": "chart_max",
+        "signature": "<b>chart_max(values)</b>",
+        "description": "The top of the scale, never 0",
+        "code": "chart_max([\n  3,\n  7,\n  4\n])",
+        "revision": "754cfe1212"
+      },
+      {
+        "id": "flatten_points",
+        "signature": "<b>flatten_points(points)</b>",
+        "description": "[[x, y], …] into [x, y, …]",
+        "code": "flatten_points([[0, 10], [8, 4]])",
+        "revision": "54458cc90b"
+      },
+      {
+        "id": "chart_multi_line",
+        "signature": "<b>chart_multi_line(id, sets, names, w, h, x_labels)</b>",
+        "description": "A line a series on one shared scale, markers ringed in the surface colour so crossings stay legible, legend under",
+        "code": "chart_multi_line(\"rev\", [a, b], [\"Paris\", \"Lyon\"], 320, 140)",
+        "revision": "560c0dcb69"
+      },
+      {
+        "id": "chart_grouped_bar",
+        "signature": "<b>chart_grouped_bar(id, sets, names, labels, w, h)</b>",
+        "description": "A bar a series within each category, 2 px of surface between neighbours so a pair reads as a pair",
+        "code": "chart_grouped_bar(\"q\", [a, b], [\"Plan\", \"Actual\"], months, 320, 140)",
+        "revision": "01657120ad"
+      },
+      {
+        "id": "chart_stacked_bar",
+        "signature": "<b>chart_stacked_bar(id, sets, names, labels, w, h)</b>",
+        "description": "Part-to-whole a category; the scale is the largest <em>total</em>, not the largest part",
+        "code": "chart_stacked_bar(\"mix\", [a, b], [\"Plan\", \"Actual\"], months, 320, 140)",
+        "revision": "0b75b50e44"
+      },
+      {
+        "id": "chart_ranked_bar",
+        "signature": "<b>chart_ranked_bar(id, items, w, h)</b>",
+        "description": "<code>{\"label\", \"value\"}</code> sorted high to low, names in a gutter, one hue &mdash; the job here is size, not identity, and five colours would only invite you to read a meaning into them",
+        "code": "chart_ranked_bar(\"top\", [\n  {\"label\": \"Lyon\", \"value\": 42},\n  {\"label\": \"Nice\", \"value\": 30},\n  {\"label\": \"Paris\", \"value\": 22}\n], 320, 160)",
+        "revision": "1fb65465ca"
+      },
+      {
+        "id": "chart_diverging_bar",
+        "signature": "<b>chart_diverging_bar(id, items, w, h)</b>",
+        "description": "<code>{\"label\", \"value\"}</code> signed about a zero rule, blue over and red under, the signed number beside every row",
+        "code": "chart_diverging_bar(\"delta\", [\n  {\"label\": \"Jan\", \"value\": -12},\n  {\"label\": \"Feb\", \"value\": 24}\n], 320, 160)",
+        "revision": "76579bd0d3"
+      },
+      {
+        "id": "chart_candle",
+        "signature": "<b>chart_candle(id, bars, w, h, labels)</b>",
+        "description": "A candlestick a session, <code>[open, high, low, close]</code>: a wick from high to low and a body from open to close, <code>success</code> up and <code>danger</code> down",
+        "code": "chart_candle(\"px\", [\n  [14, 19, 12, 17],\n  [17, 22, 10, 13],\n  [13, 19, 12, 16]\n], 320, 160)",
+        "revision": "d545d3d02c"
+      },
+      {
+        "id": "chart_extent",
+        "signature": "<b>chart_extent(bars)</b>",
+        "description": "<code>[low, high]</code> over a candlestick series &mdash; a price scale is an extent, not a top, because a share that never went near zero should not be drawn as if it might",
+        "code": "chart_extent([[\n  14,\n  19,\n  12,\n  17\n]])",
+        "revision": "f194bdd2de"
+      },
+      {
+        "id": "chart_heatmap",
+        "signature": "<b>chart_heatmap(id, grid, col_labels, row_labels, w, h)</b>",
+        "description": "Boxes rather than a canvas: one role at varying opacity, so a cell hit-tests itself and can answer a pointer without anybody working out which square was under it",
+        "code": "chart_heatmap(\"busy\", [[\n  2,\n  4,\n  8\n], [6, 9, 3]], [\"Mon\", \"Tue\", \"Wed\"], [\"AM\", \"PM\"], 320, 150)",
+        "revision": "752cf3612f"
+      },
+      {
+        "id": "chart_dumbbell",
+        "signature": "<b>chart_dumbbell(id, items, w, h)</b>",
+        "description": "<code>{\"label\", \"from\", \"to\"}</code> &mdash; two dots and the distance between them. Before and after, as one mark rather than two bars you have to subtract by eye",
+        "code": "chart_dumbbell(\"gap\", [{\n  \"label\": \"Lyon\",\n  \"from\": 12,\n  \"to\": 31\n}], 320, 160)",
+        "revision": "17a43fd1b7"
+      },
+      {
+        "id": "chart_gantt",
+        "signature": "<b>chart_gantt(id, tasks, w, h)</b>",
+        "description": "A bar a task, <code>{\"label\", \"start\", \"span\"}</code>: the names in a gutter, the plot beside them, one band a row",
+        "code": "chart_gantt(\"plan\", [{\n  \"label\": \"Spec\",\n  \"start\": 0,\n  \"span\": 3\n}], 320, 160)",
+        "revision": "49d77d5248"
+      },
+      {
+        "id": "chart_funnel",
+        "signature": "<b>chart_funnel(id, stages, w, h)</b>",
+        "description": "A ranked bar chart that gave up its baseline, so the eye reads the narrowing rather than the lengths. The drop is put beside the lower stage, where it is wanted",
+        "code": "chart_funnel(\"signup\", [\n  {\"label\": \"Visits\", \"value\": 900},\n  {\"label\": \"Trial\", \"value\": 410},\n  {\"label\": \"Paid\", \"value\": 120}\n], 320, 180)",
+        "revision": "dbb1900bd0"
+      },
+      {
+        "id": "chart_waterfall",
+        "signature": "<b>chart_waterfall(id, steps, w, h)</b>",
+        "description": "Every bar starts where the last one ended, so the gap between opening and closing is visible rather than asserted. A step marked <code>{\"total\": true}</code> stands on the floor",
+        "code": "chart_waterfall(\"pnl\", [\n  {\n    \"label\": \"Open\",\n    \"delta\": 100,\n    \"total\": true\n  },\n  {\"label\": \"Ads\", \"delta\": -35},\n  {\"label\": \"New\", \"delta\": 24}\n], 320, 160)",
+        "revision": "da9e266cb5"
+      },
+      {
+        "id": "chart_box",
+        "signature": "<b>chart_box(id, groups, w, h)</b>",
+        "description": "Five numbers: the middle half as a box, the median as a line in it &mdash; not the mean, which one bad day drags &mdash; and the ends as whiskers",
+        "code": "chart_box(\"lat\", [{\n  \"label\": \"A\",\n  \"min\": 4,\n  \"q1\": 9,\n  \"median\": 12,\n  \"q3\": 18,\n  \"max\": 30\n}], 320, 160)",
+        "revision": "3bff5d40a9"
+      },
+      {
+        "id": "chart_sparkline",
+        "signature": "<b>chart_sparkline(vals, w, h)</b>",
+        "description": "A bare line: no grid, no axis, no labels. It belongs beside a number, where the number is the reading and the line is only the shape of it",
+        "code": "chart_sparkline([\n  3,\n  7,\n  4,\n  9,\n  6\n], 80, 20)",
+        "revision": "ee14a291b7"
+      },
+      {
+        "id": "stat_spark",
+        "signature": "<b>stat_spark(label, value, hint, vals, w)</b>",
+        "description": "<code>stat</code> with the shape of the last few periods under the number",
+        "code": "stat_spark(\"Revenue\", \"42 k€\", \"+8%\", a, 160)",
+        "revision": "41103d01f0"
+      },
+      {
+        "id": "chart_legend",
+        "signature": "<b>chart_legend(names)</b>",
+        "description": "A swatch and a name a series, in the order the marks were drawn, centred under the plot",
+        "code": "chart_legend([\"Paris\", \"Lyon\"])",
+        "revision": "23440574ef"
+      },
+      {
+        "id": "chart_stream",
+        "signature": "<b>chart_stream(sets, names, w, h, labels, mark, mark_name)</b>",
+        "description": "The same shape as <code>chart_multi_line</code>, for a window that <em>moves</em>. No hover bands &mdash; a band under the pointer is a different sample half a second later &mdash; one marker a series rather than one a sample, whole-pixel coordinates because the whole <code>paths</code> prop is resent on every tick, and the target dashed across it. The reading is in the legend, where the eye already is",
+        "code": "chart_stream([a, b], [\"Lyon\", \"Paris\"], 320, 150, months)",
+        "revision": "c6d2c9de0d"
+      },
+      {
+        "id": "chart_strip",
+        "signature": "<b>chart_strip(values, ceiling, w, h)</b>",
+        "description": "One measure as a row of cells, newest at the right. It answers how often the thing was in the red, which a line chart answers badly, and says nothing about what it was at 14:02, which is the trade. Four roles by which quarter of the ceiling a reading is in &mdash; a hue computed per value would mint a colour a tick, and the session&rsquo;s colour table never reuses one",
+        "code": "chart_strip(a, 12, 320, 30)",
+        "revision": "d061976392"
+      },
+      {
+        "id": "chart_role",
+        "signature": "<b>chart_role(i)</b>",
+        "description": "The <code>i</code>-th series colour, in fixed order, never cycled. Five roles, and a sixth series is a chart that wanted to be two",
+        "code": "chart_role(2)",
+        "revision": "801d012520"
+      },
+      {
+        "id": "chart_scale_ticks",
+        "signature": "<b>chart_scale_ticks(low, high) / chart_y_axis(ticks, h, gutter)</b>",
+        "description": "The four readings the four hairlines stand for, and those readings down the left of the plot",
+        "code": "chart_scale_ticks(0, 90)",
+        "revision": "42b5beaf35"
+      },
+      {
+        "id": "chart_x_axis_bands",
+        "signature": "<b>chart_x_axis_bands(labels, spans) / chart_x_axis_points(labels, w)</b>",
+        "description": "Categories centred under the bands they name, and categories spread between the ends for marks that sit on the edges. Which one is right is decided by where the marks are, not by taste",
+        "code": "chart_x_axis_bands([\"Q1\", \"Q2\"], chart_spans([60, 180], 240))",
+        "revision": "7c1d4a5062"
+      },
+      {
+        "id": "chart_value_axis",
+        "signature": "<b>chart_value_axis(low, high, w, divisions)</b>",
+        "description": "Readings along the bottom, for a chart whose rows are the categories",
+        "code": "chart_value_axis(0, 90, 320, 4)",
+        "revision": "7b16d3fc26"
+      },
+      {
+        "id": "chart_grid_v",
+        "signature": "<b>chart_grid_v(w, h, divisions)</b>",
+        "description": "Hairlines down rather than across, for an axis that is a time",
+        "code": "canvas(320, 120, chart_grid_v(320, 120, 6))",
+        "revision": "151f3f1188"
+      },
+      {
+        "id": "chart_spans",
+        "signature": "<b>chart_spans(centres, w)</b>",
+        "description": "The width of each hover band, from where the marks are &mdash; so the whole plot answers the pointer, not just the two pixels a dot occupies",
+        "code": "chart_spans([\n  20,\n  60,\n  100\n], 320)",
+        "revision": "4d5a0be9b5"
+      },
+      {
+        "id": "chart_framed",
+        "signature": "<b>chart_framed(ticks, x_axis, w, h, gutter, layers)</b>",
+        "description": "The plot with both axes around it. Every chart above that has axes is this function and a layer",
+        "code": "chart_framed(\n  chart_scale_ticks(0, 90),\n  chart_x_axis_points([\"A\", \"B\"], 260),\n  320,\n  140,\n  34,\n  canvas(250, 80, chart_grid(250, 80))\n)",
+        "revision": "33fd5ad31c"
+      },
+      {
+        "id": "chart_plot_h",
+        "signature": "<b>chart_plot_h(h)</b>",
+        "description": "The marks&rsquo; share of a chart that is <code>h</code> tall. Every builder here takes <code>w</code> and <code>h</code> as the size of the <strong>whole</strong> chart, axes included, and works its own gutter out from how wide its readings print &mdash; so a caller sizes a cell and never a plot",
+        "code": "chart_plot_h(160)",
+        "revision": "21fcd4d54f"
+      }
+    ]
+  },
+  {
+    "name": "Controls and states",
+    "id": "controls",
+    "entries": [
+      {
+        "id": "control",
+        "signature": "<b>control(o)</b>",
+        "description": "A keyed node with the four pointer handlers wired to declared styles &mdash; and, when disabled, no handler map at all",
+        "code": "control({\n  \"key\": \"cb:1\",\n  \"tone\": \"accent\",\n  \"size\": \"md\",\n  \"on\": {\"click\": \"save\"},\n  \"a11y\": {\"role\": \"button\"},\n  \"c\": [text(\"Save\", {})]\n})",
+        "revision": "ba1328a738"
+      },
+      {
+        "id": "stateful",
+        "signature": "<b>stateful(base, tone, on)</b>",
+        "description": "The four handlers alone, merged onto an existing map",
+        "code": "stateful({\"pad\": 3}, TONES[\"ghost\"], {\"click\": \"go\"})",
+        "revision": "cb93621630"
+      },
+      {
+        "id": "tone_resting",
+        "signature": "<b>tone_resting(tone, lit)</b>",
+        "description": "A tone&rsquo;s resting colours, with its selected patch folded in",
+        "code": "tone_resting(TONES[\"quiet\"], true)",
+        "revision": "9129963c2a"
+      },
+      {
+        "id": "a11y_props",
+        "signature": "<b>a11y_props(o)</b>",
+        "description": "What a widget declares about itself, beside the props its handler reads back",
+        "code": "a11y_props({\n  \"props\": {\"id\": 4},\n  \"a11y\": {\"role\": \"tab\", \"selected\": true}\n})",
+        "revision": "1ba2037f38"
+      },
+      {
+        "id": "control_metrics",
+        "signature": "<b>control_metrics(size)</b>",
+        "description": "pad, gap and min_width for sm, md or lg",
+        "code": "control_metrics(\"sm\")",
+        "revision": "9f6bd3cac8"
+      },
+      {
+        "id": "control_text_size",
+        "signature": "<b>control_text_size(size)</b>",
+        "description": "The text-scale index a label takes at that size &mdash; only <code>fg</code> inherits, so a label is sized on its own",
+        "code": "control_text_size(\"lg\")",
+        "revision": "b909c89a9a"
+      },
+      {
+        "id": "control_px",
+        "signature": "<b>control_px(size, density)</b>",
+        "description": "A control height in px, for the places a fixed box is the point",
+        "code": "control_px(\"md\", \"compact\")",
+        "revision": "802a7f7c20"
+      },
+      {
+        "id": "icon_box_px",
+        "signature": "<b>icon_box_px(size)</b>",
+        "description": "The square an icon button occupies",
+        "code": "icon_box_px(\"md\")",
+        "revision": "789a77919c"
+      },
+      {
+        "id": "checkbox_box_px",
+        "signature": "<b>checkbox_box_px(size)</b>",
+        "description": "The mark of a checkbox, and the knob of a switch derived from it",
+        "code": "checkbox_box_px(\"md\")",
+        "revision": "d25b239ae0"
+      },
+      {
+        "id": "size_spec",
+        "signature": "<b>size_spec(size)</b>",
+        "description": "The whole row of the size table at once &mdash; padding, text scale, control height &mdash; so a widget that takes a <code>size</code> reads it in one call instead of three lookups that can drift apart",
+        "code": "size_spec(\"sm\")",
+        "revision": "da446160c4"
+      }
+    ]
+  },
+  {
+    "name": "Navigation",
+    "id": "navigation",
+    "entries": [
+      {
+        "id": "navbar",
+        "signature": "<b>navbar(brand, links, active, on_go)</b>",
+        "description": "A brand and links, each carrying its path",
+        "code": "navbar(\"Needle\", [\"Home\", \"Search\"], choice, \"pick\")",
+        "revision": "8e8e3a4561"
+      },
+      {
+        "id": "sidebar",
+        "signature": "<b>sidebar(links, active, on_go)</b>",
+        "description": "A 200 px rail, the active entry filled",
+        "code": "sidebar([\"Inbox\", \"Sent\"], choice, \"pick\")",
+        "revision": "75b1661ccf"
+      },
+      {
+        "id": "breadcrumb",
+        "signature": "<b>breadcrumb(crumbs, on_go)</b>",
+        "description": "Every crumb but the last is a link",
+        "code": "breadcrumb([{\n  \"label\": \"app\",\n  \"path\": \"/\"\n}, {\"label\": \"invoices\", \"path\": \"/invoices\"}], \"go\")",
+        "revision": "4fbcb83474"
+      },
+      {
+        "id": "pagination",
+        "signature": "<b>pagination(page, pages, on_page)</b>",
+        "description": "‹ and ›, each carrying the page it would reach",
+        "code": "pagination(state[\"page\"] ?? 2, 9, \"page\")",
+        "revision": "452a02910f"
+      },
+      {
+        "id": "tree_view",
+        "signature": "<b>tree_view(nodes, open_ids, on_toggle, depth)</b>",
+        "description": "Recursive, indented by depth",
+        "code": "tree_view([{\n  \"id\": \"app\",\n  \"label\": \"App\",\n  \"children\": [{\n    \"id\": \"code\",\n    \"label\": \"Main\",\n    \"children\": []\n  }]\n}], on ? [] : [\"app\"], \"toggle\", 0)",
+        "revision": "20f165b5d8"
+      },
+      {
+        "id": "nav_page",
+        "signature": "<b>nav_page(key, node, o)</b>",
+        "description": "Switch between keyed pages.",
+        "revision": "5583f75ea4",
+        "code": "nav_page(on ? \"second\" : \"first\", button(on ? \"Back\" : \"Continue\", \"toggle\"))"
+      },
+      {
+        "id": "nav_top",
+        "signature": "<b>nav_top(state)</b>",
+        "description": "Read the current page from the navigation stack.",
+        "revision": "75a8e6b96a",
+        "code": "nav_top(nav_push({}, \"invoices\"))"
+      }
+    ]
+  },
+  {
+    "name": "Calendar and pickers",
+    "id": "calendar",
+    "entries": [
+      {
+        "id": "calendar",
+        "signature": "<b>calendar(month, selected, range_start, range_end, on_pick, on_nav)</b>",
+        "description": "Navigation, weekday header, a seven-column grid",
+        "height": 456,
+        "code": "calendar(month, [day], \"\", \"\", \"date\", \"month\")",
+        "revision": "b919af83b6"
+      },
+      {
+        "id": "date_picker",
+        "signature": "<b>date_picker(month, value, on_pick, on_nav)</b>",
+        "description": "One day",
+        "height": 456,
+        "code": "date_picker(month, day, \"date\", \"month\")",
+        "revision": "1d3f289fab"
+      },
+      {
+        "id": "datetime_picker",
+        "signature": "<b>datetime_picker(month, date, time, on_pick, on_nav, on_time)</b>",
+        "description": "A day and an HH:MM field",
+        "height": 456,
+        "code": "datetime_picker(\n  month,\n  day,\n  time,\n  state[\"hour\"] == true,\n  state[\"minute\"] == true,\n  \"date\",\n  \"month\",\n  \"hour\",\n  \"minute\",\n  \"hour_pick\",\n  \"minute_pick\"\n)",
+        "revision": "b99bdf30a5"
+      },
+      {
+        "id": "time_select",
+        "signature": "<b>time_select(time, hour_open, min_open, on_hour_toggle, on_min_toggle, on_hour, on_min)</b>",
+        "description": "Two selects, so the clock cannot hold anything but HH:MM",
+        "code": "time_select(\n  time,\n  state[\"hour\"] == true,\n  state[\"minute\"] == true,\n  \"hour\",\n  \"minute\",\n  \"hour_pick\",\n  \"minute_pick\"\n)",
+        "revision": "854c5120dd"
+      },
+      {
+        "id": "date_range_picker",
+        "signature": "<b>date_range_picker(month, start, finish, on_pick, on_nav)</b>",
+        "description": "Two ends on one calendar",
+        "height": 456,
+        "code": "date_range_picker(month, day, \"2026-09-20\", \"date\", \"month\")",
+        "revision": "1c05aa3bd6"
+      },
+      {
+        "id": "day_cell",
+        "signature": "<b>day_cell(iso, label, selected, in_range, on_pick)</b>",
+        "description": "One day, carrying its ISO date",
+        "code": "column({\"width\": 42}, [day_cell(day, \"8\", true, false, \"pick\")])",
+        "revision": "3a2242cd0d"
+      },
+      {
+        "id": "day_blank",
+        "signature": "<b>day_blank()</b>",
+        "description": "The gap before the first of the month",
+        "code": "{\n  \"k\": \"box\",\n  \"s\": {\"display\": \"grid\", \"width\": 280},\n  \"p\": {\"columns\": 7},\n  \"c\": [\n    day_blank(),\n    day_blank(),\n    day_cell(\"2026-09-01\", \"1\", true, false, \"pick\"),\n    day_cell(\"2026-09-02\", \"2\", false, false, \"pick\")\n  ]\n}",
+        "revision": "b169723625"
+      },
+      {
+        "id": "weekday_header",
+        "signature": "<b>weekday_header()</b>",
+        "description": "Mo to Su",
+        "code": "weekday_header()",
+        "revision": "70f36fb32d"
+      },
+      {
+        "id": "month_label",
+        "signature": "<b>month_label(month)</b>",
+        "description": "The month, spelled for a person",
+        "code": "month_label(\"2026-09\")",
+        "revision": "f750820faa"
+      },
+      {
+        "id": "month_shift",
+        "signature": "<b>month_shift(month, delta)</b>",
+        "description": "The next or previous month",
+        "code": "month_shift(\"2026-09\", 1)",
+        "revision": "82d0aedb9f"
+      },
+      {
+        "id": "weekday_index",
+        "signature": "<b>weekday_index(day)</b>",
+        "description": "Monday is 0",
+        "code": "weekday_index(DateTime.parse(\"2026-09-01\"))",
+        "revision": "a07bcb28d9"
+      },
+      {
+        "id": "two_digits",
+        "signature": "<b>two_digits(n)</b>",
+        "description": "A number padded to two digits",
+        "code": "two_digits(7)",
+        "revision": "5855a7d7ba"
+      },
+      {
+        "id": "labelled",
+        "signature": "<b>labelled(title, child)</b>",
+        "description": "A titled card, so a picker reads as one thing",
+        "height": 456,
+        "code": "labelled(\"Due date\", date_picker(month, day, \"date\", \"month\"))",
+        "revision": "4ee35f8209"
+      }
+    ]
+  },
+  {
+    "name": "Data",
+    "id": "data",
+    "entries": [
+      {
+        "id": "table_header",
+        "signature": "<b>table_header(labels, widths)</b>",
+        "description": "A header row of fixed column widths",
+        "code": "table_header([\n  \"Ref\",\n  \"Client\",\n  \"Amount\"\n], [80, 120, 100])",
+        "revision": "02a9b6a9b5"
+      },
+      {
+        "id": "table_row",
+        "signature": "<b>table_row(key, values, widths)</b>",
+        "description": "A keyed body row — so re-sorting moves rows instead of rebuilding them",
+        "code": "table_row(\"A1\", [\n  \"A1\",\n  \"Ada\",\n  \"€ 120\"\n], [80, 120, 100])",
+        "revision": "5bc26813bd"
+      },
+      {
+        "id": "data_grid",
+        "signature": "<b>data_grid(columns, rows, selected, editing, sort, on_select, on_sort, on_change, on_key)</b>",
+        "description": "Header outside the scroll, virtualised rows, a selected cell, an input in the one being edited. A sort moves keyed rows; a commit is set_text",
+        "code": "data_grid(cols, records, cell, state[\"editing\"] ?? {}, sort, \"cell\", \"sort\", \"write\", \"key\")",
+        "revision": "d48023bd3c"
+      },
+      {
+        "id": "grid_header",
+        "signature": "<b>grid_header(columns, sort, on_sort)</b>",
+        "description": "One labelled cell per column; the active sort is marked",
+        "code": "grid_header(cols, state[\"sort\"] ?? {\n  \"col\": \"amount\",\n  \"dir\": \"asc\"\n}, \"sort\")",
+        "revision": "50421ed30c"
+      },
+      {
+        "id": "grid_row",
+        "signature": "<b>grid_row(record, columns, selected, editing, on_select, on_change, on_key)</b>",
+        "description": "A keyed row of grid_cell",
+        "code": "grid_row(records[0], cols, cell, state[\"editing\"] ?? {}, \"cell\", \"write\", \"key\")",
+        "revision": "ce397a9777"
+      },
+      {
+        "id": "grid_cell",
+        "signature": "<b>grid_cell(row_id, col, value, selected, editing, open, on_select, on_change, on_key)</b>",
+        "description": "A keyed box: text, an input, or a compact select when the column has options",
+        "code": "grid_cell(\"one\", cols[0], \"Invoice A\", true, false, false, \"pick\", \"edit\", \"key\")",
+        "revision": "436ab7c585"
+      },
+      {
+        "id": "grid_col_editable",
+        "signature": "<b>grid_col_editable(col)</b>",
+        "description": "false only when the column sets editable: false",
+        "code": "grid_col_editable({\n  \"id\": \"ref\",\n  \"editable\": false\n})",
+        "revision": "dd0683e589"
+      },
+      {
+        "id": "grid_col_align",
+        "signature": "<b>grid_col_align(col)</b>",
+        "description": "start, center or end — default start",
+        "code": "grid_col_align({\n  \"id\": \"amount\",\n  \"align\": \"end\"\n})",
+        "revision": "38207972f3"
+      },
+      {
+        "id": "grid_sort_rows",
+        "signature": "<b>grid_sort_rows(rows, col, dir)</b>",
+        "description": "sort_by that column, reversed when dir is \"desc\"",
+        "code": "grid_sort_rows(records, \"amount\", \"asc\")",
+        "revision": "992f5376b2"
+      },
+      {
+        "id": "stat",
+        "signature": "<b>stat(label, value, hint)</b>",
+        "description": "A card with one big number",
+        "code": "stat(\"Nodes\", \"14\", \"primitives\")",
+        "revision": "1ade8068e6"
+      },
+      {
+        "id": "chip",
+        "signature": "<b>chip(label, on_remove, props)</b>",
+        "description": "A pill with an optional ×",
+        "code": "chip(\"invoices\", \"remove_filter\", {\"id\": \"invoices\"})",
+        "revision": "c683130fe3"
+      },
+      {
+        "id": "badge",
+        "signature": "<b>badge(label, tone)</b>",
+        "description": "A tone is a role family: \"info\" means info.subtle under info.base",
+        "code": "badge(\"10 000 rows\", \"info\")",
+        "revision": "a366186a77"
+      },
+      {
+        "id": "progress",
+        "signature": "<b>progress(fraction)</b>",
+        "description": "A bar; the fraction is clamped to 0–1",
+        "code": "progress(0.62)",
+        "revision": "6e51b1ce1f"
+      },
+      {
+        "id": "skeleton",
+        "signature": "<b>skeleton(width, height)</b>",
+        "description": "A sunken placeholder",
+        "code": "column({\"gap\": 3}, [\n  skeleton(140, 20),\n  skeleton(320, 12),\n  skeleton(255, 12)\n])",
+        "revision": "f706c97db5"
+      },
+      {
+        "id": "code_block",
+        "signature": "<b>code_block(code)</b>",
+        "description": "Monospace on a sunken ground",
+        "code": "code_block(\"def hello(name)\\n  text(name, {})\\nend\")",
+        "revision": "39fa63cf03"
+      },
+      {
+        "id": "multi_select_list",
+        "signature": "<b>multi_select_list(items, sel, on_toggle, o)</b>",
+        "description": "A list whose rows are tickable, with a tri-state select-all and a count. <code>items</code> are <code>{\"id\", \"label\"}</code>; <code>o[\"key\"]</code> is required and prefixes every key inside; <code>o[\"row\"]</code> is <code>fn(item, chosen)</code> for a row that is more than a label",
+        "code": "multi_select_list(records, {\"ids\": chosen}, \"mark\", {\"key\": \"inbox\"})",
+        "revision": "a040c27d47"
+      },
+      {
+        "id": "multi_select_window",
+        "signature": "<b>multi_select_window(make, count, window, sel, on_toggle, o)</b>",
+        "description": "The same over a windowed list (04 &sect;7.1). <code>make</code> is <code>fn(i)</code> for absolute row <code>i</code>, so only the rows in <code>window</code> are built while <code>set_size</code> is the whole <code>count</code>; <code>o[\"row_shape\"]</code> pins the height <code>heights</code> promised. Ten thousand rows, a dozen built",
+        "code": "multi_select_window(fn(i) { {\n  \"id\": str(i),\n  \"label\": \"Item \" + str(i)\n} }, 20, win, {\"ids\": chosen}, \"mark\", {\n  \"key\": \"big\",\n  \"height\": 130,\n  \"on_window\": \"window\"\n})",
+        "revision": "185ee87234"
+      },
+      {
+        "id": "selection_toggle",
+        "signature": "<b>selection_toggle(sel, id) / selection_count(sel, total) / selection_mark(sel, total) / selection_all(sel) / selection_scoped(sel, scope)</b>",
+        "description": "The model those two share, and it is a hash rather than a list because &ldquo;everything except these three&rdquo; has to survive a page that has not been fetched yet. <code>selection_mark</code> is what the header box draws: on, off, or the third state that is neither",
+        "code": "selection_toggle({}, \"Ada\")",
+        "revision": "daa9cee34b"
+      },
+      {
+        "id": "expandable_row",
+        "signature": "<b>expandable_row(key, values, widths, open, on_toggle, detail, o)</b>",
+        "description": "A row that opens onto what is inside it, in the flow, under the row &mdash; not in a dialog that covers the rows you wanted to compare it against",
+        "code": "expandable_row(\"r1\", [\"Account\", \"€ 89\"], [180, 90], on, \"toggle\", muted(\"Paid yesterday\"))",
+        "revision": "316cd6ccfa"
+      },
+      {
+        "id": "tree_table",
+        "signature": "<b>tree_table(labels, widths, rows, open_ids, on_toggle, depth, o)</b>",
+        "description": "<code>tree_view</code> is a rail and <code>data_grid</code> is flat; this is the hierarchy that also has columns. The indentation lives in the first cell, so the numbers stay in theirs however deep it goes",
+        "code": "tree_table([\"Account\", \"Debit\"], [180, 90], [{\n  \"id\": \"r\",\n  \"cells\": [\"Sales\", \"€ 89\"],\n  \"children\": []\n}], [], \"toggle\")",
+        "revision": "08bcfc29b1"
+      },
+      {
+        "id": "timeline",
+        "signature": "<b>timeline(entries, o)</b>",
+        "description": "What happened, in order. The rail is continuous and the dots sit on it, so it reads as one thread; the last entry draws no line below it, because a thread that continues says more is coming",
+        "code": "timeline([\n  {\n    \"title\": \"Invoice issued\",\n    \"at\": \"09:12\",\n    \"body\": \"Created by Marie\"\n  },\n  {\n    \"title\": \"Payment received\",\n    \"at\": \"15:30\",\n    \"tone\": \"success.base\"\n  }\n])",
+        "revision": "4d528504c0"
+      },
+      {
+        "id": "diff_view",
+        "signature": "<b>diff_view(lines, o) / diff_tally(lines)</b>",
+        "description": "A patch as one column. Unified and not side by side: the removed line belongs directly above the line that replaced it. The sign carries the meaning and the tint only repeats it, so it still reads where colour does not",
+        "code": "diff_view([\n  {\n    \"kind\": \"del\",\n    \"text\": \"old\",\n    \"old\": 1\n  },\n  {\n    \"kind\": \"add\",\n    \"text\": \"new\",\n    \"new\": 1\n  },\n  {\n    \"text\": \"same\",\n    \"old\": 2,\n    \"new\": 2\n  }\n])",
+        "revision": "75d7f40b80"
+      },
+      {
+        "id": "filter_builder",
+        "signature": "<b>filter_builder(tree, o)</b>",
+        "description": "A question the author never wrote down. The condition is a tree the server owns; every control sends the dotted <code>path</code> of the item it belongs to, and <code>filter_at</code>, <code>filter_edit</code> and <code>filter_drop</code> walk it &mdash; so an arbitrarily nested and/or has no recursive event vocabulary, just a string",
+        "code": "filter_builder(\n  {\"op\": \"and\", \"items\": []},\n  {\n    \"fields\": [\"Name\"],\n    \"on_op\": \"pick\",\n    \"on_add\": \"add\",\n    \"on_add_group\": \"group\",\n    \"on_remove\": \"remove\"\n  }\n)",
+        "revision": "a556df6675"
+      },
+      {
+        "id": "bulk_bar",
+        "signature": "<b>bulk_bar(sel, total, actions, on_clear, o)</b>",
+        "description": "Act on the current selection.",
+        "revision": "2fe0bd0de9",
+        "code": "bulk_bar({\"ids\": [\"a\", \"b\"]}, 5, [], \"close\", {})"
+      },
+      {
+        "id": "selection_count",
+        "signature": "<b>selection_count(sel, total)</b>",
+        "description": "Count the selected records.",
+        "revision": "b909c89a9a",
+        "code": "selection_count({\"ids\": [\"a\", \"b\"]}, 5)"
+      },
+      {
+        "id": "selection_mark",
+        "signature": "<b>selection_mark(sel, total)</b>",
+        "description": "The three states of a selection checkbox.",
+        "revision": "927902a22b",
+        "code": "selection_mark({\"ids\": [\"a\"]}, 5)"
+      },
+      {
+        "id": "filter_apply",
+        "signature": "<b>filter_apply(rows, tree)</b>",
+        "description": "Keep the rows that match a condition.",
+        "revision": "a5bcc691d7",
+        "code": "filter_apply(\n  records,\n  {\"op\": \"and\", \"items\": [{\n    \"field\": \"label\",\n    \"cmp\": \"is\",\n    \"value\": \"Ada\"\n  }]}\n)"
+      },
+      {
+        "id": "chip_remove",
+        "signature": "<b>chip_remove(on_remove, props, label)</b>",
+        "description": "The remove action inside a tag.",
+        "revision": "0585b16877",
+        "code": "row({\"gap\": 2}, [text(\"Design\", {}), chip_remove(\"close\", {\"id\": \"a\"}, \"Design\")])"
+      }
+    ]
+  },
+  {
+    "name": "Structure and overlays",
+    "id": "structure",
+    "entries": [
+      {
+        "id": "card",
+        "signature": "<b>card(style, children)</b>",
+        "description": "Raised surface, subtle border, radius 3 — your style wins where it sets a key",
+        "code": "card({\"gap\": 2}, [\n  h2(\"Sales\"),\n  muted(\"This quarter\"),\n  progress(0.65)\n])",
+        "revision": "2ac675f5c9"
+      },
+      {
+        "id": "tabs",
+        "signature": "<b>tabs(names, active, on_select)</b>",
+        "description": "A row of labels, the active one underlined",
+        "code": "tabs([\"Overview\", \"Inputs\", \"Data\"], choice, \"pick\")",
+        "revision": "415eb32c38"
+      },
+      {
+        "id": "dialog",
+        "signature": "<b>dialog(title, body_children, actions)</b>",
+        "description": "An overlay: dimmed ground, centred panel, actions right",
+        "code": "dialog(\n  \"Delete this?\",\n  [muted(\"This cannot be undone.\")],\n  [secondary_button(\"Cancel\", \"close\"), danger_button(\"Delete\", \"close\")],\n  {\"width\": 340}\n)",
+        "revision": "449afce676"
+      },
+      {
+        "id": "sheet",
+        "signature": "<b>sheet(side, children)</b>",
+        "description": "A 320 px panel at an edge, over a dimmed ground",
+        "height": 280,
+        "code": "sheet(\"right\", [h2(\"Filters\"), checkbox(\"Active\", on, \"toggle\", {})], {\n  \"width\": 240,\n  \"on_close\": \"close\"\n})",
+        "revision": "0dc452d369"
+      },
+      {
+        "id": "drawer",
+        "signature": "<b>drawer(children)</b>",
+        "description": "sheet(\"left\", …)",
+        "height": 280,
+        "code": "drawer([sidebar([\"Inbox\", \"Sent\"], choice, \"pick\")], {\"on_close\": \"close\"})",
+        "revision": "f6d2a6a7b0"
+      },
+      {
+        "id": "popover",
+        "signature": "<b>popover(anchor, content, open)</b>",
+        "description": "A panel over its anchor",
+        "code": "popover(button(\"Help\", \"toggle\"), [tooltip(\"Ctrl+K\")], on)",
+        "revision": "da67054eb8"
+      },
+      {
+        "id": "toolbar",
+        "signature": "<b>toolbar(children)</b>",
+        "description": "A raised strip with a bottom rule",
+        "code": "toolbar([ghost_button(\"Undo\", \"undo\"), ghost_button(\"Redo\", \"redo\")])",
+        "revision": "29879efa2d"
+      },
+      {
+        "id": "accordion",
+        "signature": "<b>accordion(sections, open_id, on_toggle)</b>",
+        "description": "Sections of id, title and body; the open one shows its body",
+        "code": "accordion([\n  {\n    \"id\": \"about\",\n    \"title\": \"About\",\n    \"children\": [muted(\"Made with EUI\")]\n  },\n  {\n    \"id\": \"more\",\n    \"title\": \"Details\",\n    \"children\": [muted(\"Drawn by the client\")]\n  }\n], choice, \"pick\")",
+        "revision": "e3173bcef2"
+      },
+      {
+        "id": "stepper",
+        "signature": "<b>stepper(steps, current)</b>",
+        "description": "Numbered dots: done filled, current ringed",
+        "code": "stepper([\n  \"Cart\",\n  \"Address\",\n  \"Payment\"\n], 1)",
+        "revision": "8a1830962c"
+      },
+      {
+        "id": "menu",
+        "signature": "<b>menu(items, on_pick)</b>",
+        "description": "A raised column; each item carries its own value",
+        "code": "menu([\"Rename\", \"Duplicate\", \"Delete\"], \"pick\")",
+        "revision": "830c2139a6"
+      },
+      {
+        "id": "tooltip",
+        "signature": "<b>tooltip(content)</b>",
+        "description": "Inverted text on the default ink",
+        "code": "tooltip(\"Ctrl+K\")",
+        "revision": "799f6e51da"
+      },
+      {
+        "id": "segmented",
+        "signature": "<b>segmented(options, selected, on_select)</b>",
+        "description": "One sunken row, the selected option raised",
+        "code": "segmented([\n  \"Day\",\n  \"Week\",\n  \"Month\"\n], choice, \"pick\")",
+        "revision": "7dfe0e6b70"
+      },
+      {
+        "id": "context_menu",
+        "signature": "<b>context_menu(anchor, items, open, on_open, on_pick, o)</b>",
+        "description": "Right-click opens a <code>menu</code> over the anchor. The client already emits <code>context_menu</code> on button 1, so <code>on_open</code> is that event and not a gesture you assembled; <code>o[\"on_close\"]</code> is Escape",
+        "code": "context_menu(\n  secondary_button(\"Right-click here\", \"toggle\"),\n  [\"Duplicate\", \"Print\", \"Delete\"],\n  on,\n  \"toggle\",\n  \"pick\",\n  {\"on_close\": \"stop\"}\n)",
+        "revision": "372e3cd8e5"
+      },
+      {
+        "id": "command_palette",
+        "signature": "<b>command_palette(query, items, at, o)</b>",
+        "description": "Overlay, a field, a list. <code>items</code> are <code>{id, label, hint, group}</code> or plain strings. Include it in the tree only while it is up &mdash; an overlay that is always mounted is an overlay that is always laid out",
+        "height": 280,
+        "code": "command_palette(value, commands, state[\"at\"] ?? 0, {\n  \"key\": \"search\",\n  \"width\": 340,\n  \"on_change\": \"edit\",\n  \"on_key\": \"key\",\n  \"on_pick\": \"pick\",\n  \"on_close\": \"close\",\n  \"on_submit\": \"save\"\n})",
+        "revision": "e840888e40"
+      },
+      {
+        "id": "command_match",
+        "signature": "<b>command_match(items, query) / command_row(it)</b>",
+        "description": "What of the palette still belongs under the draft, and the shape of one command",
+        "code": "command_match(commands, \"op\")",
+        "revision": "02ab0e1b6c"
+      },
+      {
+        "id": "alert",
+        "signature": "<b>alert(title, message, on_close, opts)</b>",
+        "description": "A message with a single acknowledgement.",
+        "revision": "71d6e63038",
+        "code": "alert(\"Saved\", \"Your draft is ready.\", \"close\", {\"width\": 340})"
+      }
+    ]
+  },
+  {
+    "name": "Feedback",
+    "id": "feedback",
+    "entries": [
+      {
+        "id": "toast",
+        "signature": "<b>toast(message, tone)</b>",
+        "description": "A raised, toned strip",
+        "code": "toast(\"Saved\", \"success\")",
+        "revision": "c55d6b4167"
+      },
+      {
+        "id": "banner",
+        "signature": "<b>banner(message, tone, action_label, on_action)</b>",
+        "description": "Full width, an accent edge, an action at the end",
+        "code": "banner(\"Served by Soli, drawn by EUI.\", \"info\", \"Open sheet\", \"sheet\")",
+        "revision": "b95504f92a"
+      },
+      {
+        "id": "spinner",
+        "signature": "<b>spinner()</b>",
+        "description": "An 18 px arc the client spins — no frames on the wire",
+        "code": "spinner()",
+        "revision": "78fd1891f3"
+      },
+      {
+        "id": "spinner_sized",
+        "signature": "<b>spinner_sized(size)</b>",
+        "description": "The same, sized",
+        "code": "spinner_sized(14)",
+        "revision": "78b90ae09b"
+      },
+      {
+        "id": "empty_state",
+        "signature": "<b>empty_state(title, body, action_label, on_action)</b>",
+        "description": "A mark, a title, a line, one button",
+        "code": "empty_state(\"No invoices yet\", \"They will appear here.\", \"New invoice\", \"new\")",
+        "revision": "267c767cd0"
+      }
+    ]
+  },
+  {
+    "name": "Media",
+    "id": "media",
+    "entries": [
+      {
+        "id": "media_button",
+        "signature": "<b>media_button(on, event, props)</b>",
+        "description": "28 px play and pause",
+        "code": "media_button(on, \"toggle\", {})",
+        "revision": "5d54592494"
+      },
+      {
+        "id": "media_scrubber",
+        "signature": "<b>media_scrubber(width, at, duration, on_seek, props)</b>",
+        "description": "A fixed-width bar, so the click's x maps straight onto the position",
+        "code": "media_scrubber(300, level * 1000, 100000, \"seek\", {\n  \"id\": 1,\n  \"w\": 300\n})",
+        "revision": "781891b2c7"
+      },
+      {
+        "id": "media_clock",
+        "signature": "<b>media_clock(ms)</b>",
+        "description": "Milliseconds as minutes and seconds",
+        "code": "media_clock(67000)",
+        "revision": "43bdf3cae8"
+      },
+      {
+        "id": "vu_meter",
+        "signature": "<b>vu_meter(level, o)</b>",
+        "description": "A level meter the way a cassette deck had one. <code>level</code> is one number or <code>[left, right]</code> &mdash; which is what a <code>level</code> event carries and what the front of a deck showed, one strip a channel. The reading is the loudest the sound has been since the last event four times a second, so it is a peak-reading instrument and a transient still lights the red. <code>o[\"axis\"]</code> is <code>\"h\"</code> or <code>\"v\"</code>; <code>o[\"peak\"]</code> is the hold marker that stays lit above the bar while the bar falls away under it",
+        "code": "vu_meter(\n  [72, 58],\n  {\"peak\": 91, \"label\": \"Master\"}\n)",
+        "revision": "b16dea57cb"
+      },
+      {
+        "id": "vu_strip",
+        "signature": "<b>vu_strip(level, o)</b>",
+        "description": "One channel of it, if you are placing the strips yourself. Plain boxes rather than a canvas, so a segment hit-tests itself and the strip says <code>progress</code>, its reading and its scale to a reader &mdash; a meter drawn as one rectangle says none of that",
+        "code": "vu_strip(\n  72,\n  {\"axis\": \"v\", \"segments\": 12}\n)",
+        "revision": "ed9c7f7f30"
+      },
+      {
+        "id": "vu_scale",
+        "signature": "<b>vu_scale(o)</b>",
+        "description": "The dB legend a deck printed, and which of the three colours a segment belongs to. <code>0</code> is the line you are not supposed to cross rather than the top of the scale, which is why the red is past it. <code>success</code>, <code>warning</code> and <code>danger</code> &mdash; never <code>series.*</code>, which is categorical and must not be read as a ramp",
+        "code": "vu_scale({})",
+        "revision": "f8a2571f6f"
+      },
+      {
+        "id": "vu_zone",
+        "signature": "<b>vu_zone(i, n)</b>",
+        "description": "The dB legend a deck printed, and which of the three colours a segment belongs to. <code>0</code> is the line you are not supposed to cross rather than the top of the scale, which is why the red is past it. <code>success</code>, <code>warning</code> and <code>danger</code> &mdash; never <code>series.*</code>, which is categorical and must not be read as a ramp",
+        "revision": "8c9847ef07",
+        "code": "vu_zone(11, 12)"
+      },
+      {
+        "id": "scene",
+        "signature": "<b>scene(props, style)</b>",
+        "description": "A 3D pass. Name a <code>shader</code> and a <code>mesh</code> by content hash and the client verifies both before anything is compiled; name neither and it draws its own lit cube. Needs the <code>scene</code> capability, and only then does a verifier exist to call",
+        "code": "scene(\n  {\"playing\": true, \"uniforms\": [\n    0,\n    0,\n    0,\n    0,\n    0.36,\n    0.72,\n    0.95,\n    1\n  ]},\n  {\n    \"width\": 240,\n    \"height\": 180,\n    \"bg\": \"surface.sunken\"\n  }\n)",
+        "revision": "cfa62ebf47"
+      }
+    ]
+  },
+  {
+    "name": "Feed",
+    "id": "feed",
+    "entries": [
+      {
+        "id": "post_card",
+        "signature": "<b>post_card(post, liked, play, height)</b>",
+        "description": "One card of a fixed height, which is what lets the list virtualise",
+        "code": "post_card(feed_post(1), on, {}, 148)",
+        "revision": "bdfbc0233e"
+      },
+      {
+        "id": "post_media",
+        "signature": "<b>post_media(post, play)</b>",
+        "description": "The card's picture, moving picture, or sound with controls",
+        "code": "column({}, post_media(feed_post(3), {}))",
+        "revision": "8a876c277f"
+      },
+      {
+        "id": "post_action",
+        "signature": "<b>post_action(glyph, count, on_click, props, active)</b>",
+        "description": "One action under a post, carrying the post id",
+        "code": "post_action(\"♥\", on ? 13 : 12, \"toggle\", {\"id\": 1}, on)",
+        "revision": "65b8a2d57a"
+      },
+      {
+        "id": "initial_avatar",
+        "signature": "<b>initial_avatar(letter, tone, size)</b>",
+        "description": "A letter in a coloured disc",
+        "code": "initial_avatar(\"A\", \"accent.base\", 40)",
+        "revision": "d4a701f284"
+      },
+      {
+        "id": "avatar_group",
+        "signature": "<b>avatar_group(people, o)</b>",
+        "description": "Roughly who, in the space of one and a half faces. <code>margin</code> is <code>[u8; 4]</code> in the protocol, so there is no negative margin to overlap with &mdash; instead every face but the last gets a slot narrower than it is, and spills over the next",
+        "code": "avatar_group([\n  {\"initial\": \"M\"},\n  {\"initial\": \"A\"},\n  {\"initial\": \"J\"},\n  {\"initial\": \"L\"}\n], {\"max\": 3})",
+        "revision": "d332638e99"
+      }
+    ]
+  },
+  {
+    "name": "Typed fields",
+    "id": "typed",
+    "entries": [
+      {
+        "id": "text_field",
+        "signature": "<b>text_field(label, value, on_change, o)</b>",
+        "description": "A line of anything. It judges nothing on its own",
+        "code": "text_field(\"Legal name\", value, \"edit\", {\"required\": true})",
+        "revision": "08facbf965"
+      },
+      {
+        "id": "email_field",
+        "signature": "<b>email_field(label, value, on_change, o)</b>",
+        "description": "One local part, one @, a domain with a dot in it. Everything a field can honestly check",
+        "code": "email_field(\"Email\", value, \"edit\", {\"placeholder\": \"ada@example.org\"})",
+        "revision": "f3372820ca"
+      },
+      {
+        "id": "number_field",
+        "signature": "<b>number_field(label, value, on_change, o)</b>",
+        "description": "Bounds and a stride; on_step adds the two buttons and the handler does the arithmetic",
+        "code": "number_field(\"Quantity\", str(n + 1), \"edit\", {\n  \"min\": 1,\n  \"max\": 999,\n  \"step\": 1,\n  \"on_step\": \"step\"\n})",
+        "revision": "4a4c9a6f3f"
+      },
+      {
+        "id": "textarea_field",
+        "signature": "<b>textarea_field(label, value, on_change, o)</b>",
+        "description": "The multi-line one; rows is the floor the empty box keeps",
+        "code": "textarea_field(\"Notes\", value, \"edit\", {\"rows\": 3})",
+        "revision": "2678713947"
+      },
+      {
+        "id": "date_field",
+        "signature": "<b>date_field(o)</b>",
+        "description": "An anchor and a calendar in a dropdown &mdash; an overlay, so no card clips it and the page is not pushed open",
+        "code": "date_field(picker)",
+        "revision": "8aeabab331"
+      },
+      {
+        "id": "datetime_field",
+        "signature": "<b>datetime_field(o)</b>",
+        "description": "The same, plus the two clock selects under the month",
+        "code": "datetime_field(picker)",
+        "revision": "9bed5b8c4c"
+      },
+      {
+        "id": "date_range_field",
+        "signature": "<b>date_range_field(o)</b>",
+        "description": "Two ends on one calendar. It stays open until it has both",
+        "code": "date_range_field(picker)",
+        "revision": "c60bec129b"
+      },
+      {
+        "id": "email_valid",
+        "signature": "<b>email_valid?(value) / number_valid?(value) / iso_day?(value)</b>",
+        "description": "What the fields judge by, on their own",
+        "code": "email_valid?(\"ada@meridian.test\")",
+        "revision": "4fbf1ed4d7"
+      },
+      {
+        "id": "number_within",
+        "signature": "<b>number_within?(value, min, max)</b>",
+        "description": "A number, and inside the bounds the caller gave",
+        "code": "number_within?(\"35\", 1, 999)",
+        "revision": "4fbf1ed4d7"
+      },
+      {
+        "id": "number_stepped",
+        "signature": "<b>number_stepped(value, delta, o)</b>",
+        "description": "What &minus; and + mean, clamped, in the handler that owns the value",
+        "code": "number_stepped(\"35\", 1, {\n  \"min\": 1,\n  \"max\": 999,\n  \"step\": 5\n})",
+        "revision": "07bc2b8694"
+      },
+      {
+        "id": "field_shell",
+        "signature": "<b>field_shell(label, control, o)</b>",
+        "description": "The label, the control, and the line under it &mdash; for a field of your own",
+        "code": "field_shell(\"Reference\", input(value, \"edit\"), {\"hint\": \"Your order number\"})",
+        "revision": "a2aac9adb7"
+      },
+      {
+        "id": "password_field",
+        "signature": "<b>password_field(label, value, on_change, o)</b>",
+        "description": "The same as a text field, with <code>secret: true</code> so the client paints marks. <code>o[\"shown\"]</code> reveals the text; <code>o[\"on_reveal\"]</code> is Show/Hide. The value on the wire is still what was typed &mdash; the marks are a drawing, not an encoding",
+        "code": "password_field(\"Password\", value, \"edit\", {\n  \"shown\": on,\n  \"on_reveal\": \"toggle\"\n})",
+        "revision": "65d91a42fd"
+      },
+      {
+        "id": "otp_field",
+        "signature": "<b>otp_field(label, value, o)</b>",
+        "description": "Six boxes, one code &mdash; the code from an authenticator app, or the one that arrived by SMS. The value is a prefix and the live cell is the next empty one, so there is no caret to lose between boxes. <code>o[\"digits\"]</code> (default 6), <code>o[\"numeric\"]</code> (default true), <code>o[\"secret\"]</code> for a PIN. <code>o[\"on_input\"]</code> hears <code>text_input</code>, <code>change</code>, <code>Backspace</code> and a click that jumps",
+        "code": "otp_field(\"Code\", value, {\n  \"digits\": 6,\n  \"on_input\": \"otp\",\n  \"key\": \"otp\"\n})",
+        "revision": "c69d0d308e"
+      },
+      {
+        "id": "otp_take",
+        "signature": "<b>otp_take(value, text, o) / otp_pop(value) / otp_jump(value, i) / otp_clean(text, o) / otp_apply(value, kind, payload, props, o)</b>",
+        "description": "The algebra behind it, each a plain function of the value and one event: take what was typed or pasted, drop the last digit, move the live cell, strip what is not a digit, and the one that dispatches over all four. Pure, so a paste of the whole code and six keystrokes end in the same string",
+        "code": "otp_take(\"48\", \"2915\", {\"digits\": 6})",
+        "revision": "652fa9abee"
+      },
+      {
+        "id": "field_error",
+        "signature": "<b>field_error(value, judge, complaint, o) / field_style(bad, o) / field_props(label, error, bad, o)</b>",
+        "description": "The rest of the parts, beside <code>field_shell</code>: the judgement, the tone a bad value takes, and what the node says to a reader. Every typed field above is these three, a shell and a <code>judge</code>",
+        "code": "field_error(\"ada\", fn(x) { email_valid?(x) }, \"Enter an email address\", {})",
+        "revision": "a735ea4867"
+      },
+      {
+        "id": "number_valid",
+        "signature": "<b>number_valid?(value)</b>",
+        "description": "Check whether the input represents a number.",
+        "revision": "4fbf1ed4d7",
+        "code": "number_valid?(\"48.50\")"
+      },
+      {
+        "id": "otp_clean",
+        "signature": "<b>otp_clean(text, o)</b>",
+        "description": "Keep the digits of a pasted code.",
+        "revision": "090d605007",
+        "code": "otp_clean(\"15 25-42\", {\"digits\": 6})"
+      },
+      {
+        "id": "otp_pop",
+        "signature": "<b>otp_pop(value)</b>",
+        "description": "Erase the last digit.",
+        "revision": "9786103283",
+        "code": "otp_pop(\"923\")"
+      },
+      {
+        "id": "otp_jump",
+        "signature": "<b>otp_jump(value, i)</b>",
+        "description": "Move the insertion point back to a code cell.",
+        "revision": "9786103283",
+        "code": "otp_jump(\"9234\", 2)"
+      },
+      {
+        "id": "otp_apply",
+        "signature": "<b>otp_apply(value, kind, payload, props, o)</b>",
+        "description": "Apply one input event to a code.",
+        "revision": "167b5e389b",
+        "code": "otp_apply(\"92\", \"text_input\", \"34\", {}, {\"digits\": 6})"
+      }
+    ]
+  },
+  {
+    "name": "Files",
+    "id": "files",
+    "entries": [
+      {
+        "id": "file_field",
+        "signature": "<b>file_field(label, accept, on_pick, o)</b>",
+        "description": "A <code>control</code> that opens the platform&rsquo;s open dialog. <code>accept</code> is extensions without dots, empty for any file. <code>o[\"flags\"]</code> takes <code>PICK_CAMERA</code> or <code>PICK_MICROPHONE</code>; <code>o[\"multiple\"]</code> takes more than one file, which the capture flags ignore; <code>o[\"max\"]</code> is the largest one file may be, in bytes, defaulting to the client&rsquo;s 16 MiB",
+        "code": "file_field(\"Attach\", \"png,jpg\", \"took_file\", {\"max\": 2000000})",
+        "revision": "e82fd8bb34"
+      },
+      {
+        "id": "file_drop",
+        "signature": "<b>file_drop(label, accept, on_pick, o)</b>",
+        "description": "A surface a file can be let go over. <code>drop</code> is the same prop as <code>pick</code>, so a drop <em>is</em> a <code>file_pick</code> and one handler covers both ways in. <code>o[\"on_drag\"]</code> is <code>file_drag</code>; <code>o[\"over\"]</code> fills the box with the accent and puts <code>accent.on</code> on the words, which is the pair the theme guarantees; <code>o[\"pick\"]</code> (default true) also opens the dialog on a click, and answers the pointer locally while it can",
+        "code": "file_drop(\"Drop a picture\", \"png,jpg\", \"took_file\", {\"over\": false})",
+        "revision": "ac51e2e79a"
+      },
+      {
+        "id": "attachment_card",
+        "signature": "<b>attachment_card(name, note, o)</b>",
+        "description": "What was attached. <code>o[\"src\"]</code> draws a small square of it &mdash; an asset from <code>eui_asset(bytes)</code>, or a path; <code>o[\"badge\"]</code> draws a node there instead, usually the extension; neither draws just the name and the note, which is what a file whose bytes have gone gets. Resolve the bytes <em>before</em> choosing: a <code>src</code> naming nothing is a view that cannot be encoded, and that ends the session (01 &sect;4)",
+        "code": "attachment_card(\"invoice.pdf\", \"212 KB\", {\"badge\": text(\"PDF\", {})})",
+        "revision": "1b2c9e6737"
+      },
+      {
+        "id": "pick_prop",
+        "signature": "<b>pick_prop(accept, o)</b>",
+        "description": "The <code>pick</code> value itself, for a node built by hand &mdash; a string when nothing else is asked for, <code>[accept, flags, max]</code> otherwise",
+        "code": "pick_prop(\"png,jpg\", {\"max\": 2000000})",
+        "revision": "95ced8bec2"
+      }
+    ]
+  },
+  {
+    "name": "Markdown",
+    "id": "markdown",
+    "entries": [
+      {
+        "id": "markdown",
+        "signature": "<b>markdown(source, opts)</b>",
+        "description": "A whole document as one column. Headings, lists, tables, quotes, fences and pictures; inline runs become several <code>text</code> nodes in a wrapping row, because one node is one weight (02 &sect;3). <code>opts[\"width\"]</code> is the measure a picture is fitted to",
+        "code": "markdown(\"# Notebook\\n\\nA **live** paragraph with *emphasis*.\", {\"width\": w})",
+        "revision": "fcad0391f8"
+      },
+      {
+        "id": "markdown_file",
+        "signature": "<b>markdown_file(path, opts)</b>",
+        "description": "The same, read from disk and parsed once: cached on the path and the measure, because between them they are the whole input",
+        "height": 456,
+        "code": "markdown_file(\"app/docs/components.md\", {\"width\": w})",
+        "revision": "ca70ee3541"
+      },
+      {
+        "id": "md_blocks",
+        "signature": "<b>md_blocks(source, width)</b>",
+        "description": "The blocks on their own, and a long document as rows for a windowed <code>list</code> (04 &sect;7.1) with a height guessed for each &mdash; so a handbook costs the client one window of blocks rather than the handbook",
+        "code": "md_blocks(\"# Hello\", 320)",
+        "revision": "6b47064b5b"
+      },
+      {
+        "id": "md_doc_rows",
+        "signature": "<b>md_doc_rows(path, width)</b>",
+        "description": "The blocks on their own, and a long document as rows for a windowed <code>list</code> (04 &sect;7.1) with a height guessed for each &mdash; so a handbook costs the client one window of blocks rather than the handbook",
+        "revision": "f480ffc1de",
+        "code": "md_doc_rows(\"app/docs/components.md\", 320)[\"heights\"].slice(0, 8)"
+      },
+      {
+        "id": "markdown_editor",
+        "signature": "<b>markdown_editor(doc, o)</b>",
+        "description": "The editor. Every block is an <code>input</code> of an explicit width, so it wraps and grows; <code>Enter</code> is the <code>submit</code> that starts a block, <code>Backspace</code> at the head of one is reported because the client had no use for it (03 &sect;3.1 rule 3), and the arrows move the caret between blocks. It holds no state",
+        "height": 456,
+        "code": "markdown_editor(doc, md_edit_events(\"md\").merge({\n  \"width\": w,\n  \"key\": \"doc\"\n}))",
+        "revision": "0b4bb81b7b"
+      },
+      {
+        "id": "markdown_editor_bar",
+        "signature": "<b>markdown_editor_bar(doc, o)</b>",
+        "description": "The toolbar on its own, for a caller that wants it <em>outside</em> the scroller &mdash; which is the only way a bar stays put while a long document moves. Sticky positioning is not in version 1 (04 &sect;9) and no scroll offset reaches the server to move one with (06 &sect;8), so a bar drawn inside the document goes up with it. Both halves read the same <code>doc</code>, so the buttons still light for the block the caret is in",
+        "code": "markdown_editor_bar(doc, md_edit_events(\"md\"))",
+        "revision": "fe84aef76f"
+      },
+      {
+        "id": "markdown_editor_step",
+        "signature": "<b>markdown_editor_step(doc, what, params)</b>",
+        "description": "One handler for all of it. <code>what</code> is what happened &mdash; <code>change</code>, <code>submit</code>, <code>key</code>, <code>focus</code>, <code>tool</code>, <code>upload</code>, <code>drag</code>, <code>drop</code>, <code>preview</code> &mdash; so an application may name its events anything and route them in one line",
+        "code": "markdown_editor_step(doc, \"submit\", {\n  \"props\": {\"block\": 1},\n  \"payload\": \"Title\"\n})",
+        "revision": "684114f0c0"
+      },
+      {
+        "id": "md_edit_parse",
+        "signature": "<b>md_edit_parse(source)</b>",
+        "description": "Markdown in, blocks out, and back. One line is one block: a paragraph in an editor is a thing you put a caret in, not a run of lines the renderer will join. An empty document is still one empty paragraph",
+        "code": "md_edit_source(md_edit_parse(\"## Heading\"))",
+        "revision": "a2cdf72191"
+      },
+      {
+        "id": "md_edit_source",
+        "signature": "<b>md_edit_source(blocks)</b>",
+        "description": "Markdown in, blocks out, and back. One line is one block: a paragraph in an editor is a thing you put a caret in, not a run of lines the renderer will join. An empty document is still one empty paragraph",
+        "revision": "81e1b1bc9f",
+        "code": "md_edit_source(blocks)"
+      },
+      {
+        "id": "md_edit_set",
+        "signature": "<b>md_edit_set(blocks, id, said, next_id)</b>",
+        "description": "What <code>change</code> does. A marker typed at the head of a block becomes that kind and comes off the text; a value with newlines in it can only be a paste, and becomes one block a line",
+        "code": "md_edit_set(blocks, 1, \"## Title\", md_edit_fresh(blocks))",
+        "revision": "8dbe938f66"
+      },
+      {
+        "id": "md_edit_split",
+        "signature": "<b>md_edit_split(blocks, id, next_id)</b>",
+        "description": "<code>Enter</code> and <code>Backspace</code>. A list carries on, an empty list item leaves the list; a marked block loses its marker before it joins what is above, and a picture above is removed rather than merged into",
+        "code": "md_edit_split(blocks, 1, md_edit_fresh(blocks))",
+        "revision": "03c1423cd3"
+      },
+      {
+        "id": "md_edit_merge",
+        "signature": "<b>md_edit_merge(blocks, id)</b>",
+        "description": "<code>Enter</code> and <code>Backspace</code>. A list carries on, an empty list item leaves the list; a marked block loses its marker before it joins what is above, and a picture above is removed rather than merged into",
+        "revision": "0b071adc1d",
+        "code": "md_edit_merge(blocks, 2)"
+      },
+      {
+        "id": "md_edit_kind",
+        "signature": "<b>md_edit_kind(blocks, id, kind)</b>",
+        "description": "The toolbar. Pressing the kind a block already is puts it back to a paragraph; <code>B</code> and <code>I</code> mark the <em>block</em>, never a selection, because no selection reaches a server (08 &sect;7.1). <code>md_edit_wrap</code> takes any mark, not only the two the bar carries",
+        "code": "md_edit_kind(blocks, 1, \"h2\")",
+        "revision": "8d30957d05"
+      },
+      {
+        "id": "md_edit_wrap",
+        "signature": "<b>md_edit_wrap(blocks, id, mark)</b>",
+        "description": "The toolbar. Pressing the kind a block already is puts it back to a paragraph; <code>B</code> and <code>I</code> mark the <em>block</em>, never a selection, because no selection reaches a server (08 &sect;7.1). <code>md_edit_wrap</code> takes any mark, not only the two the bar carries",
+        "revision": "44cdc3471b",
+        "code": "md_edit_wrap(blocks, 2, \"**\")"
+      },
+      {
+        "id": "md_edit_put",
+        "signature": "<b>md_edit_put(blocks, id, one)</b>",
+        "description": "A picture, a file or a rule in after the block the caret was in, and out again. Dropping the last block leaves an empty paragraph: an editor with nothing to type into is one nobody can start",
+        "code": "md_edit_put(blocks, 1, {\n  \"id\": 9,\n  \"kind\": \"p\",\n  \"t\": \"A paragraph\"\n})",
+        "revision": "43d5a0af17"
+      },
+      {
+        "id": "md_edit_drop",
+        "signature": "<b>md_edit_drop(blocks, id)</b>",
+        "description": "A picture, a file or a rule in after the block the caret was in, and out again. Dropping the last block leaves an empty paragraph: an editor with nothing to type into is one nobody can start",
+        "revision": "fa60caf822",
+        "code": "md_edit_drop(blocks, 2)"
+      },
+      {
+        "id": "md_edit_events",
+        "signature": "<b>md_edit_events(prefix)</b>",
+        "description": "Seventeen gestures is seventeen handler names, and an application that wrote them out twice &mdash; once in the options, once in its reducer &mdash; would have thirty-four places for a typo that fails silently, because a handler nobody declared is a press that does nothing (08 &sect;3). So they come from one prefix, and the reducer is one line: <code>step(doc, md_edit_what(\"note\", event), params) if md_edit_mine?(\"note\", event)</code>",
+        "code": "md_edit_events(\"note\")",
+        "revision": "b17def07ea"
+      },
+      {
+        "id": "md_edit_mine",
+        "signature": "<b>md_edit_mine?(prefix, event)</b>",
+        "description": "Seventeen gestures is seventeen handler names, and an application that wrote them out twice &mdash; once in the options, once in its reducer &mdash; would have thirty-four places for a typo that fails silently, because a handler nobody declared is a press that does nothing (08 &sect;3). So they come from one prefix, and the reducer is one line: <code>step(doc, md_edit_what(\"note\", event), params) if md_edit_mine?(\"note\", event)</code>",
+        "revision": "4fbf1ed4d7",
+        "code": "md_edit_mine?(\"note\", \"note_change\")"
+      },
+      {
+        "id": "md_edit_what",
+        "signature": "<b>md_edit_what(prefix, event)</b>",
+        "description": "Seventeen gestures is seventeen handler names, and an application that wrote them out twice &mdash; once in the options, once in its reducer &mdash; would have thirty-four places for a typo that fails silently, because a handler nobody declared is a press that does nothing (08 &sect;3). So they come from one prefix, and the reducer is one line: <code>step(doc, md_edit_what(\"note\", event), params) if md_edit_mine?(\"note\", event)</code>",
+        "revision": "a605bd5c7c",
+        "code": "md_edit_what(\"note\", \"note_change\")"
+      },
+      {
+        "id": "md_edit_check",
+        "signature": "<b>md_edit_check(blocks, id)</b>",
+        "description": "Ticks a task and only a task. <code>- [ ]</code> and <code>- [x]</code> are markdown&rsquo;s own, and the marker beside the block is a real <code>checkbox</code>: a tick you can press is the difference between a note with a list in it and a note with a list you keep",
+        "code": "md_edit_check(md_edit_parse(\"- [ ] Note\"), 1)",
+        "revision": "ce701e4f46"
+      },
+      {
+        "id": "md_edit_table",
+        "signature": "<b>md_edit_table(id)</b>",
+        "description": "A table, and the four things done to one. Every cell is its own <code>input</code> carrying where it is, so one handler serves a table of any size and <code>Tab</code> walks them in reading order for free. A ragged table is not an error in markdown and is not one here: a row is padded to the column being written, and to the widest on the way out",
+        "code": "md_edit_table(1)",
+        "revision": "a122155af4"
+      },
+      {
+        "id": "md_edit_cell",
+        "signature": "<b>md_edit_cell(blocks, id, row, col, said)</b>",
+        "description": "A table, and the four things done to one. Every cell is its own <code>input</code> carrying where it is, so one handler serves a table of any size and <code>Tab</code> walks them in reading order for free. A ragged table is not an error in markdown and is not one here: a row is padded to the column being written, and to the widest on the way out",
+        "revision": "3dfb8852eb",
+        "code": "md_edit_cell([md_edit_table(1)], 1, 0, 0, \"Item\")"
+      },
+      {
+        "id": "md_edit_row_add",
+        "signature": "<b>md_edit_row_add(blocks, id)</b>",
+        "description": "A table, and the four things done to one. Every cell is its own <code>input</code> carrying where it is, so one handler serves a table of any size and <code>Tab</code> walks them in reading order for free. A ragged table is not an error in markdown and is not one here: a row is padded to the column being written, and to the widest on the way out",
+        "revision": "a2e502d14f",
+        "code": "md_edit_row_add([md_edit_table(1)], 1)"
+      },
+      {
+        "id": "md_edit_col_add",
+        "signature": "<b>md_edit_col_add(blocks, id)</b>",
+        "description": "A table, and the four things done to one. Every cell is its own <code>input</code> carrying where it is, so one handler serves a table of any size and <code>Tab</code> walks them in reading order for free. A ragged table is not an error in markdown and is not one here: a row is padded to the column being written, and to the widest on the way out",
+        "revision": "355c820b8e",
+        "code": "md_edit_col_add([md_edit_table(1)], 1)"
+      },
+      {
+        "id": "md_edit_shift",
+        "signature": "<b>md_edit_shift(blocks, id, delta)</b>",
+        "description": "One place up or down, which is what <code>Alt</code> and an arrow do, and anywhere, which is what a drop does. A <code>drop</code> reports the slot it landed in with the block still in the document (06 &sect;6), so the correction is in <code>md_edit_move_to</code> rather than in every caller. At either end a shift is a no-op and never a wrap: a block that reappears at the other end of a document is one nobody finds again",
+        "code": "md_edit_shift(blocks, 1, 1)",
+        "revision": "2730b71b9d"
+      },
+      {
+        "id": "md_edit_move_to",
+        "signature": "<b>md_edit_move_to(blocks, id, slot)</b>",
+        "description": "One place up or down, which is what <code>Alt</code> and an arrow do, and anywhere, which is what a drop does. A <code>drop</code> reports the slot it landed in with the block still in the document (06 &sect;6), so the correction is in <code>md_edit_move_to</code> rather than in every caller. At either end a shift is a no-op and never a wrap: a block that reappears at the other end of a document is one nobody finds again",
+        "revision": "2730b71b9d",
+        "code": "md_edit_move_to(blocks, 1, 2)"
+      },
+      {
+        "id": "md_edit_remember",
+        "signature": "<b>md_edit_remember(doc, why, id, cap)</b>",
+        "description": "A stack of block lists, which is the cheapest thing that works. Typing is coalesced and has to be: <code>change</code> arrives when a field goes quiet (06 &sect;2), so an uncoalesced stack would walk back through a sentence a breath at a time. <code>Ctrl+Z</code> reaches it because the block <em>claims</em> <code>z</code> &mdash; and a printable character cannot be withheld (03 &sect;3.1 rule 1), so the key report arrives <em>and</em> the letter still types, which is why the modifiers are checked",
+        "code": "md_edit_remember(doc, \"change\", 1, 20)",
+        "revision": "995306b5d8"
+      },
+      {
+        "id": "md_edit_undo",
+        "signature": "<b>md_edit_undo(doc)</b>",
+        "description": "A stack of block lists, which is the cheapest thing that works. Typing is coalesced and has to be: <code>change</code> arrives when a field goes quiet (06 &sect;2), so an uncoalesced stack would walk back through a sentence a breath at a time. <code>Ctrl+Z</code> reaches it because the block <em>claims</em> <code>z</code> &mdash; and a printable character cannot be withheld (03 &sect;3.1 rule 1), so the key report arrives <em>and</em> the letter still types, which is why the modifiers are checked",
+        "revision": "f53eef9975",
+        "code": "md_edit_undo(md_edit_remember(doc, \"change\", 1, 20))"
+      },
+      {
+        "id": "md_edit_redo",
+        "signature": "<b>md_edit_redo(doc)</b>",
+        "description": "A stack of block lists, which is the cheapest thing that works. Typing is coalesced and has to be: <code>change</code> arrives when a field goes quiet (06 &sect;2), so an uncoalesced stack would walk back through a sentence a breath at a time. <code>Ctrl+Z</code> reaches it because the block <em>claims</em> <code>z</code> &mdash; and a printable character cannot be withheld (03 &sect;3.1 rule 1), so the key report arrives <em>and</em> the letter still types, which is why the modifiers are checked",
+        "revision": "bb54c77729",
+        "code": "md_edit_redo(md_edit_undo(md_edit_remember(doc, \"change\", 1, 20)))"
+      },
+      {
+        "id": "md_edit_tools",
+        "signature": "<b>md_edit_tools()</b>",
+        "description": "What the bar offers, and what is still worth offering under what has been typed after a <code>/</code>. Typing <code>/</code> at the head of a block opens that list <em>where the caret is</em>, which is the gesture people reach for and the one a bar cannot be: a bar is somewhere else on the screen",
+        "code": "md_edit_tools()",
+        "revision": "b8c3a1d992"
+      },
+      {
+        "id": "md_edit_slash_hits",
+        "signature": "<b>md_edit_slash_hits(said)</b>",
+        "description": "What the bar offers, and what is still worth offering under what has been typed after a <code>/</code>. Typing <code>/</code> at the head of a block opens that list <em>where the caret is</em>, which is the gesture people reach for and the one a bar cannot be: a bar is somewhere else on the screen",
+        "revision": "c3fa61958f",
+        "code": "md_edit_slash_hits(\"/tab\")"
+      },
+      {
+        "id": "md_edit_attach",
+        "signature": "<b>md_edit_attach(doc, payload)</b>",
+        "description": "Keeping an upload the simple way: the bytes go to the asset store and the block names them <code>eui-asset:&lt;hex&gt;</code>. <code>file_upload</code> is the server&rsquo;s own event and names no node, so the second says whether this editor is the one that asked. An application with somewhere better to put the bytes handles the event itself and calls <code>md_edit_put</code>",
+        "code": "md_edit_attach(\n  doc,\n  {\"name\": \"notes.txt\", \"path\": \"notes.txt\"}\n)",
+        "revision": "79d8b72cba"
+      },
+      {
+        "id": "md_edit_wants",
+        "signature": "<b>md_edit_wants?(doc, params)</b>",
+        "description": "Keeping an upload the simple way: the bytes go to the asset store and the block names them <code>eui-asset:&lt;hex&gt;</code>. <code>file_upload</code> is the server&rsquo;s own event and names no node, so the second says whether this editor is the one that asked. An application with somewhere better to put the bytes handles the event itself and calls <code>md_edit_put</code>",
+        "revision": "4fbf1ed4d7",
+        "code": "md_edit_wants?({\"awaiting\": \"photo\"}, {\"payload\": {\"upload\": \"photo\"}})"
+      },
+      {
+        "id": "md_src",
+        "signature": "<b>md_src(src)</b>",
+        "description": "An address as a node&rsquo;s <code>src</code> &mdash; an asset, or a path under <code>public/</code> &mdash; and a box of at most <code>width</code> that keeps the shape the picture has. The size travels in markdown&rsquo;s own title field, <code>![alt](src \"1600x1200\")</code>, because the server cannot decode a JPEG to ask and a node with a width and no height stretches",
+        "code": "md_src(\"eui-asset:photo\")",
+        "revision": "d3dc85c75e"
+      },
+      {
+        "id": "md_fit",
+        "signature": "<b>md_fit(w, h, width)</b>",
+        "description": "An address as a node&rsquo;s <code>src</code> &mdash; an asset, or a path under <code>public/</code> &mdash; and a box of at most <code>width</code> that keeps the shape the picture has. The size travels in markdown&rsquo;s own title field, <code>![alt](src \"1600x1200\")</code>, because the server cannot decode a JPEG to ask and a node with a width and no height stretches",
+        "revision": "97728c38c9",
+        "code": "md_fit(1600, 1200, 800)"
+      }
+    ]
+  },
+  {
+    "name": "Split panes",
+    "id": "split",
+    "entries": [
+      {
+        "id": "split_pane",
+        "signature": "<b>split_pane(o)</b>",
+        "description": "Two panels and a divider. <code>pointer_down</code> is on the divider so a drag starts only there; the move and release are on the container, which is what makes the payload the divider&rsquo;s own position",
+        "code": "split_pane({\n  \"key\": \"ws\",\n  \"dir\": \"row\",\n  \"size\": w,\n  \"cross\": 110,\n  \"fraction\": state[\"split\"] ?? 500,\n  \"on_drag\": \"split\",\n  \"a\": fn(px) { card({}, [text(\"Files\", {})]) },\n  \"b\": fn(px) { card({}, [text(\"Preview\", {})]) }\n})",
+        "revision": "4c49c407b3"
+      },
+      {
+        "id": "split_sizes",
+        "signature": "<b>split_sizes(extent, fraction, min_a, min_b, bar)</b>",
+        "description": "The two panel extents in px, clamped to both minimums",
+        "code": "split_sizes(806, 500, 80, 80, 6)",
+        "revision": "008f0f55fd"
+      },
+      {
+        "id": "split_at",
+        "signature": "<b>split_at(extent, at, min_a, min_b, bar)</b>",
+        "description": "A pointer position along the axis, as a fraction per mille. Rounds, so the trip back is exact",
+        "code": "split_at(806, 603, 80, 80, 6)",
+        "revision": "52274421d2"
+      },
+      {
+        "id": "split_span",
+        "signature": "<b>split_span(extent, bar)</b>",
+        "description": "The room the panels share, once the divider has taken its own",
+        "code": "split_span(806, 6)",
+        "revision": "417ee1d336"
+      },
+      {
+        "id": "split_event",
+        "signature": "<b>split_event(state, params, name, dir, extent, min_a, min_b, bar)</b>",
+        "description": "The four events folded into state. A move with no press is ignored, so selecting text in a panel cannot move the divider",
+        "code": "split_event({\"split\": 500}, {\"payload\": [120, 0]}, \"split\", \"row\", 360, 80, 80, 6)",
+        "revision": "14bac2a737"
+      },
+      {
+        "id": "pane_bp",
+        "signature": "<b>pane_bp(px)</b>",
+        "description": "Breakpoints at the scale a <em>panel</em> lives at &mdash; 200, 320, 480, 720. <code>bp</code> is a window&rsquo;s, and calls both a 309 px and a 505 px panel <code>xs</code>",
+        "code": "pane_bp(505)",
+        "revision": "877efc4079"
+      },
+      {
+        "id": "pane_min",
+        "signature": "<b>pane_min(px, name)</b>",
+        "description": "The branch a panel makes on its own width",
+        "code": "pane_min(505, \"lg\")",
+        "revision": "4fbf1ed4d7"
+      },
+      {
+        "id": "pane_px",
+        "signature": "<b>pane_px(name)</b>",
+        "description": "The other way round from <code>pane_bp</code>: the width a named breakpoint starts at. These are the scale a <em>panel</em> lives at, not the window &mdash; a pane 420 px wide is narrow whatever the screen around it is doing, which is the whole reason a split view needs a scale of its own",
+        "code": "pane_px(\"md\")",
+        "revision": "298b84cf98"
+      }
+    ]
+  },
+  {
+    "name": "Picking things up",
+    "id": "picking",
+    "entries": [
+      {
+        "id": "draggable",
+        "signature": "<b>draggable(key, group, style, children, opts)</b>",
+        "description": "A thing that can be picked up. The key is <strong>not</strong> optional: the client carries the key across the gesture, and a thing with no name cannot be put back where it came from",
+        "code": "draggable(\"card-7\", \"cards\", {\n  \"pad\": 3,\n  \"bg\": \"surface.raised\"\n}, [h2(\"Drag me\")], {})",
+        "revision": "ee18e44a03"
+      },
+      {
+        "id": "drag_grip",
+        "signature": "<b>drag_grip(label)</b>",
+        "description": "The grip: a press here grabs at once, with no slop and no hold. Everywhere else on the card, a press is still a press &mdash; which is how a draggable row can also be a clickable one",
+        "code": "row(\n  {\"align\": \"center\", \"gap\": 3},\n  [drag_grip(\"Reorder\"), text(\"Move this task\", {})]\n)",
+        "revision": "cce14e28a0"
+      },
+      {
+        "id": "drop_zone",
+        "signature": "<b>drop_zone(group, style, on_over, on_drop, children, props)</b>",
+        "description": "A thing that takes what others carry. Matching <code>group</code> is what makes a zone willing; a card from another board simply is not offered",
+        "code": "drop_zone(\"cards\", {\n  \"min_height\": 80,\n  \"bg\": \"surface.sunken\"\n}, \"over\", \"dropped\", [muted(\"Drop here\")], {})",
+        "revision": "3081657cf7"
+      },
+      {
+        "id": "drag_slot",
+        "signature": "<b>drag_slot(params)</b>",
+        "description": "The slot an event carries; <code>-1</code> means the gesture was cancelled, which is a real answer and not an error",
+        "code": "drag_slot({\"payload\": [\n  2,\n  0,\n  3\n]})",
+        "revision": "af833545f9"
+      },
+      {
+        "id": "board_move",
+        "signature": "<b>board_move(board, id, col, slot) / board_at(board, id)</b>",
+        "description": "Move an id to a column and a place, taking it out of wherever it was; and <code>[column, slot]</code> for where it is now, so a cancelled drag goes back <em>exactly</em> where it was rather than to the end of its old column",
+        "code": "board_move({\n  \"todo\": [\"card-7\"],\n  \"doing\": []\n}, \"card-7\", \"doing\", 0)",
+        "revision": "6a3a8d179a"
+      },
+      {
+        "id": "drag_grip_style",
+        "signature": "<b>drag_grip_style(lit)</b>",
+        "description": "The active state of a reorder handle.",
+        "revision": "06628901c1",
+        "code": "drag_grip_style(true)"
+      }
+    ]
+  },
+  {
+    "name": "Text",
+    "id": "text",
+    "entries": [
+      {
+        "id": "h1",
+        "signature": "<b>h1(content)</b>",
+        "description": "Size 5, bold",
+        "code": "h1(\"Todo\")",
+        "revision": "c1960971fe"
+      },
+      {
+        "id": "h2",
+        "signature": "<b>h2(content)</b>",
+        "description": "Size 4, semibold",
+        "code": "h2(\"Invoices\")",
+        "revision": "3d2f2b5d8e"
+      },
+      {
+        "id": "muted",
+        "signature": "<b>muted(content)</b>",
+        "description": "Size 1, text.muted",
+        "code": "muted(\"3 left\")",
+        "revision": "1a8c85d194"
+      },
+      {
+        "id": "text_interned",
+        "signature": "<b>text_interned(content, style)</b>",
+        "description": "Text put in the session's atom table — for short strings that repeat",
+        "code": "text_interned(\n  \"@ada\",\n  {\"fg\": \"text.muted\", \"size\": 1}\n)",
+        "revision": "8bcce8bee5"
+      }
+    ]
+  },
+  {
+    "name": "Primitives and wrappers",
+    "id": "primitives",
+    "entries": [
+      {
+        "id": "node",
+        "signature": "<b>node(kind, style, children)</b>",
+        "description": "The bare hash. Everything else on this page is built on it",
+        "code": "node(\"box\", {\"gap\": 2}, [text(\"Total\", {})])",
+        "revision": "349ea31883"
+      },
+      {
+        "id": "column",
+        "signature": "<b>column(style, children)</b>",
+        "description": "A box, laid out down",
+        "code": "column({\"gap\": 3}, [h2(\"Northwind\"), muted(\"Product studio\")])",
+        "revision": "ae39d2de0a"
+      },
+      {
+        "id": "row",
+        "signature": "<b>row(style, children)</b>",
+        "description": "A box, laid out across",
+        "code": "row(\n  {\"gap\": 2, \"align\": \"center\"},\n  [initial_avatar(\"A\", \"accent.base\", 32), text(\"Ada\", {})]\n)",
+        "revision": "641fe08940"
+      },
+      {
+        "id": "stack",
+        "signature": "<b>stack(style, children)</b>",
+        "description": "A box whose children are superimposed",
+        "code": "stack({}, [skeleton(140, 46), text(\"Layer 2\", {\"weight\": \"bold\"})])",
+        "revision": "04e72f47b1"
+      },
+      {
+        "id": "text",
+        "signature": "<b>text(content, style)</b>",
+        "description": "A run of text",
+        "code": "text(\n  \"Total\",\n  {\"size\": 4, \"weight\": \"semibold\"}\n)",
+        "revision": "fa7691ad67"
+      },
+      {
+        "id": "icon",
+        "signature": "<b>icon(name, style)</b>",
+        "description": "A named vector icon, stroked by the client in <code>fg</code>. The name is a prop, not text &mdash; never shaped, never a fallback face, never announced as the character it resembles",
+        "code": "row(\n  {\"align\": \"center\", \"gap\": 2},\n  [text(\"Details\", {}), icon(\n    \"chevron_down\",\n    {\n      \"width\": 20,\n      \"height\": 20,\n      \"fg\": \"text.default\"\n    }\n  )]\n)",
+        "revision": "43ab832c8e"
+      },
+      {
+        "id": "spacer",
+        "signature": "<b>spacer()</b>",
+        "description": "Empty space with grow: 1",
+        "code": "row(\n  {\"width\": \"100%\", \"align\": \"center\"},\n  [h2(\"Draft\"), spacer(), button(\"Save\", \"save\")]\n)",
+        "revision": "065b60f32f"
+      },
+      {
+        "id": "divider",
+        "signature": "<b>divider()</b>",
+        "description": "A hairline rule",
+        "code": "column({\"gap\": 3}, [\n  h2(\"Overview\"),\n  divider(),\n  muted(\"Updated today\")\n])",
+        "revision": "50d667d23b"
+      },
+      {
+        "id": "scroll",
+        "signature": "<b>scroll(style, children)</b>",
+        "description": "A clipping viewport",
+        "code": "scroll({\"height\": 108}, [column({\"gap\": 3}, items)])",
+        "revision": "ff15f84629"
+      },
+      {
+        "id": "list",
+        "signature": "<b>list(style, item_height, children)</b>",
+        "description": "A virtualised list: only the visible rows are laid out",
+        "code": "list({\"height\": 108}, 26, items)",
+        "revision": "4d186580a1"
+      },
+      {
+        "id": "list_window",
+        "signature": "<b>list_window(style, item_height, count, heights, children, on_window)</b>",
+        "description": "A windowed list — the server sends only what is in view",
+        "code": "list_window({\"height\": 108}, 26, 8, [], items.slice(win[0], win[1] + 1), \"window\")",
+        "revision": "1bb91ac2ea"
+      },
+      {
+        "id": "input",
+        "signature": "<b>input(value, on_change)</b>",
+        "description": "A bordered single-line field",
+        "code": "input(value, \"edit\", {\"placeholder\": \"Your name\"})",
+        "revision": "249131e85c"
+      },
+      {
+        "id": "button",
+        "signature": "<b>button(label, on_click)</b>",
+        "description": "The primary button: accent roles, local hover and press",
+        "code": "button(\"Save\", \"save\")",
+        "revision": "c0027335a4"
+      },
+      {
+        "id": "image",
+        "signature": "<b>image(src, width, height)</b>",
+        "description": "A picture from a file in the application, sent as a hash",
+        "code": "image(\"public/images/feed/1.png\", 200, 110)",
+        "revision": "80647a74e5"
+      },
+      {
+        "id": "avatar",
+        "signature": "<b>avatar(src, size)</b>",
+        "description": "A round picture",
+        "code": "avatar(\"public/images/avatar.jpg\", 52)",
+        "revision": "be4312207d"
+      },
+      {
+        "id": "canvas",
+        "signature": "<b>canvas(width, height, paths)</b>",
+        "description": "A drawing surface: polylines, rectangles, areas, circles, arcs",
+        "code": "canvas(300, 104, [[\n  3,\n  \"accent.base\",\n  100,\n  52,\n  40\n], [3, \"success.base\", 170, 52, 26]])",
+        "revision": "a01e088dda"
+      },
+      {
+        "id": "audio",
+        "signature": "<b>audio(src, props, on)</b>",
+        "description": "A sound. Draws nothing",
+        "code": "row(\n  {\"gap\": 3, \"align\": \"center\"},\n  [\n    media_button(on, \"toggle\", {}),\n    text(\"Chime.wav\", {}),\n    audio(\"public/sounds/chime.wav\", {\"playing\": on}, {\"ended\": \"stop\"})\n  ]\n)",
+        "revision": "16f405ddc0"
+      },
+      {
+        "id": "video",
+        "signature": "<b>video(src, props, style, on)</b>",
+        "description": "A moving picture. GIF and animated WebP",
+        "code": "column({\"gap\": 2}, [\n  video(\"public/video/pulse.gif\", {\"playing\": on}, {\n    \"width\": 220,\n    \"height\": 120\n  }, {\"ended\": \"stop\"}),\n  media_button(on, \"toggle\", {})\n])",
+        "revision": "a605dd7684"
+      },
+      {
+        "id": "keyed",
+        "signature": "<b>keyed(key, n)</b>",
+        "description": "Gives a node its identity for the diff, and returns it",
+        "code": "keyed(\"invoice:412\", row({\"gap\": 2}, [text(\"Invoice 412\", {}), badge(\"Paid\", \"success\")]))",
+        "revision": "bae07b7501"
+      },
+      {
+        "id": "with_state",
+        "signature": "<b>with_state(state, root)</b>",
+        "description": "Puts the state in the root's props, where local handlers read it",
+        "code": "with_state({\"count\": n}, button(\"Count  \" + str(n), \"save\"))",
+        "revision": "673c97e655"
+      },
+      {
+        "id": "bp",
+        "signature": "<b>bp(width)</b>",
+        "description": "Breakpoint name for a viewport width — xs sm md lg xl 2xl, Tailwind rungs",
+        "code": "bp(w)",
+        "revision": "b3720f0a73"
+      },
+      {
+        "id": "bp_min",
+        "signature": "<b>bp_min(width, name)</b>",
+        "description": "true when width is at least that breakpoint",
+        "code": "bp_min(w, \"md\")",
+        "revision": "dd0683e589"
+      },
+      {
+        "id": "bp_px",
+        "signature": "<b>bp_px(name)</b>",
+        "description": "The pixel floor",
+        "code": "bp_px(\"md\")",
+        "revision": "6f7b13b61d"
+      }
+    ]
+  },
+  {
+    "name": "Notation and motion",
+    "id": "notation",
+    "entries": [
+      {
+        "id": "math",
+        "signature": "<b>math(source, style)</b>",
+        "description": "A typeset formula",
+        "code": "math(\"E=mc^2\", {\"display\": true})",
+        "revision": "8137f1a6d8"
+      },
+      {
+        "id": "score",
+        "signature": "<b>score(source, style)</b>",
+        "description": "Engraved music",
+        "code": "score(\"{ c'4 d' e' f' }\", {\"width\": 340})",
+        "revision": "9e90685b12"
+      },
+      {
+        "id": "shared_element",
+        "signature": "<b>shared_element(name, child)</b>",
+        "description": "Follow an element as a page changes",
+        "code": "nav_page(on ? \"details\" : \"list\", row(\n  {\"gap\": 3, \"align\": \"center\"},\n  on ? [button(\"Back\", \"toggle\"), shared_element(\"avatar\", initial_avatar(\"A\", \"accent.base\", 72))] : [\n    shared_element(\"avatar\", initial_avatar(\"A\", \"accent.base\", 36)),\n    button(\"Open profile\", \"toggle\")\n  ]\n))",
+        "revision": "def46369a1"
+      }
+    ]
+  }
+]

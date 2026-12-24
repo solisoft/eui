@@ -20,6 +20,7 @@
 # what a launcher entry is labelled with.
 
 router_eui("gallery", "live#gallery", "live#gallery_view")
+router_eui("showcase", "showcase#showcase", "showcase#showcase_view")
 router_eui("counter", "live#counter", "live#counter_view")
 router_eui("todo", "live#todo", "live#todo_view")
 router_eui("table", "live#table", "live#table_view")

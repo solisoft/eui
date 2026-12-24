@@ -128,6 +128,8 @@ fn main() {
             std::process::exit(1);
         }
 
+        std::fs::copy(root.join("assets/web/showcase.html"), out.join("showcase.html")).expect("copy showcase frame");
+
         // What version this is, in a file small enough to fetch uncached.
         //
         // The module is served `immutable` for a year — right for bytes that

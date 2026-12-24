@@ -93,3 +93,6 @@ examples/eui-site/public/fonts/
 
 # Local DevTools session captures
 *.euitrace
+
+# Local Soli dev server metadata
+**/.soli/dev-server.json

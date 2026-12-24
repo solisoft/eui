@@ -30,6 +30,7 @@ on:
       - "doc/docs/eui/**"
       - "spec/**"
       - "scripts/sync-docs.sh"
+      - "scripts/component-previews.py"
       - "crates/**"
       - "assets/web/**"
       - "xtask-web/**"
@@ -117,6 +118,9 @@ jobs:
       # and say nothing, which is the failure this turns into a red run.
       - name: The site's documentation matches its sources
         run: ./scripts/sync-docs.sh --check
+
+      - name: Check native component previews
+        run: python3 scripts/component-previews.py
 
       - name: Format
         working-directory: ${{ env.APP_DIR }}
@@ -224,7 +228,7 @@ jobs:
       - name: The demo page has a client to load
         run: |
           set -euo pipefail
-          for f in eui_web.js eui_web_bg.wasm eui-embed.js manifest.json; do
+          for f in eui_web.js eui_web_bg.wasm eui-embed.js showcase.html manifest.json; do
             [ -s "www/public/eui/$f" ] || { echo "xtask-web did not write $f" >&2; exit 1; }
           done
           ls -l www/public/eui/

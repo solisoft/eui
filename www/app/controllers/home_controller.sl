@@ -12,9 +12,9 @@ class HomeController < Controller
       "home/components",
       {
         "title": "EUI components",
-        "description": "The component catalogue: Soli functions that return a hash, "
-        + "composed from primitives. No widget runtime, no registry, no "
-        + "client release behind any name."
+        "families": JSON.parse(slurp("app/views/home/components.json")),
+        "eui_build": this._eui_build(),
+        "description": "Explore EUI components with native previews, live examples and Soli source."
       }
     )
   end

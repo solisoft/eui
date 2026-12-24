@@ -248,8 +248,7 @@ without a position are spread evenly. Each distinct gradient is defined once
 a session. Roles make it follow dark mode like any other colour. It does not
 ease: a `transition` into or out of a gradient changes the colours at once
 and fades only the opacity. A client older than protocol 6 is sent the first
-stop as a solid colour. (Write a list of pairs with a space after the outer
-bracket, `[ ["accent.base", 0], …]`: `[[` opens a raw string in Soli.)
+stop as a solid colour.
 
 **Pulse and bounce** (protocol 6). `"animation": "pulse"` draws the node and
 everything in it at an opacity that dips to half and back every two seconds;

@@ -1,9 +1,7 @@
 # eui/www — the public site
 
-One page, server-rendered by Soli, describing what EUI is. It is deliberately
-plain machinery: **no framework, no build step, no npm, and no JavaScript
-beyond fifteen lines that light up a paragraph when you hover a byte, and
-ten that turn the fonts on once the page has painted.**
+Soli renders the public site. The component catalogue uses the EUI
+browser client for interactive examples.
 
 - `app/views/home/index.html.slv` — the page.
 - `app/views/layouts/application.html.slv` — head, stylesheet.
@@ -33,6 +31,28 @@ render blocking on the simulated phone. Desktop: 0.35 s and 0.39 s.
   `tests/share_spec.sl` checks every tag and fetches every file they name.
 
 The documentation site is the sibling app in `../doc`.
+
+## Component gallery
+
+The catalogue lives in `app/views/home/components.json`. Each ID names
+an explicit branch of `showcase_sample` in the demo app. Its expression
+becomes the code sample. The live example starts only when the visitor
+presses Run live and ends when the frame is removed. In development
+`eui.solisoft.test` loads the frame on `eui-data.solisoft.test` so the
+client opens its socket from the demo origin. Production uses the
+same-origin proxy described below. Build the web client with xtask-web
+to install the frame alongside the module on both sites.
+
+From the repository root, with the demo app running on port 5081 and
+`snapshot` on PATH, regenerate the native captures and verify the inventory.
+
+```sh
+python3 scripts/component-previews.py --render ws://127.0.0.1:5081
+python3 scripts/component-previews.py
+```
+
+Use `--update-code` to refresh calls after formatting. The check compares
+IDs, expressions, image dimensions and a digest of both theme captures.
 
 ## The rule this page follows
 

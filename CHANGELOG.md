@@ -24,6 +24,16 @@ release. A wire change lands here first, is released, and then the pin moves.
 
 ### Added
 
+- Browse 267 native component examples with light and dark previews,
+  searchable families, live sessions and copyable Soli calls.
+- Open desktop commands with Ctrl+K or Cmd+K to find app buttons, preview
+  appearance changes, switch viewport sizes or view two tabs side by side.
+  Empty connecting sessions show a loading skeleton.
+- Undo and redo local text edits in the focused field.
+- Preview shared padding and corner radius changes in the inspector.
+- Open the native inspector with F12 on desktop. Pick a component with
+  Ctrl+Shift+C, follow its parent and children, and inspect its spacing,
+  focus, paint times and session traffic without starting a recording.
 - Desktop DevTools can record structural snapshots for offline replay,
   compare layout and focus across frames and generate Rust assertions.
   Open `tools/devtools/index.html` for a sample. Recording is opt-in.
