@@ -4,18 +4,276 @@
     <section class="hero">
         <div class="mark">Thesis<span>§00</span></div>
         <div>
+            <p class="eyebrow">Binary UI protocol · Native Rust GPU client · MIT core</p>
             <h1>An interface is not a document. Stop sending one.</h1>
             <p class="lede">
-                EUI serves applications over HTTPS with no HTML, no CSS, no JavaScript
-                and no JIT. The server sends an interface tree that is already
-                resolved; a native Rust client applies it as binary patches and draws
-                it on the GPU. Below is a real update, byte for byte.
+                EUI serves applications over HTTPS without HTML, CSS, JavaScript, or a
+                browser. Your server — in Soli, Ruby, Python, PHP, Node, Go, or Rust —
+                sends a pre-resolved interface tree and 22-byte binary patches; a native
+                Rust client draws it directly on the GPU.
             </p>
 
             <div class="actions">
-                <a href="/spec">Read the specification</a>
-                <a href="https://github.com/solisoft/eui">Source and tests</a>
+                <a class="btn-primary" href="/demo">Try live demo</a>
+                <a class="btn-secondary" href="#quickstart">Quickstart</a>
+                <a class="btn-link" href="/spec">Read the spec &rarr;</a>
             </div>
+
+            <figure class="hero-shot">
+                <div class="hero-shot__bar">
+                    <span class="hero-shot__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                    <span class="hero-shot__addr">wss://eui.solisoft.net/_eui/session/gallery</span>
+                    <a class="hero-shot__link" href="/demo">Open interactive demo &rarr;</a>
+                </div>
+                <picture>
+                    <source srcset="<%= public_path("images/demo/gallery-dark.png") %>" media="(prefers-color-scheme: dark)">
+                    <img src="<%= public_path("images/demo/gallery-light.png") %>" alt="The Meridian demo dashboard rendered natively by eui-client on the GPU" width="1200" height="750">
+                </picture>
+                <figcaption>Rendered by <code>eui-client</code> over <code>wgpu</code> · 0 HTML · 0 CSS · 0 JS</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <section id="quickstart" class="band">
+        <div class="mark">Start<span>§01</span></div>
+        <div>
+            <h2>Up and running in sixty seconds</h2>
+            <p>
+                Install the native client once, then point it at any EUI server. Everything
+                runs over TLS 1.3 (or <code>EUI_ALLOW_INSECURE_LOOPBACK=1</code> on localhost).
+            </p>
+
+            <div class="grid-2 cards-hairline">
+                <div class="card">
+                    <div class="card__head">
+                        <b>1. Install the native client</b>
+                        <span class="badge badge--info">Linux · macOS</span>
+                    </div>
+                    <div class="codebox">
+                        <div class="codebox__head">
+                            <span>sh</span>
+                            <button class="copy-btn" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/solisoft/eui/main/scripts/install.sh | sh">Copy</button>
+                        </div>
+                        <pre>curl -fsSL https://raw.githubusercontent.com/solisoft/eui/main/scripts/install.sh | sh</pre>
+                    </div>
+                    <p class="card__meta">
+                        macOS <code>EUI.app</code>: <code>scripts/install-macos.sh</code> ·
+                        Also ships <a href="https://github.com/solisoft/eui/releases/tag/rolling">Windows .zip, Android .apk, and iOS builds</a>.
+                    </p>
+                </div>
+
+                <div class="card">
+                    <div class="card__head">
+                        <b>2. Start a server &amp; open a window</b>
+                        <span class="badge badge--info">Local dev</span>
+                    </div>
+                    <div class="codebox">
+                        <div class="codebox__head">
+                            <span>sh</span>
+                            <button class="copy-btn" type="button" data-copy="soli new my-app --eui && cd my-app && soli serve . --port 5011&#10;EUI_ALLOW_INSECURE_LOOPBACK=1 eui ws://127.0.0.1:5011/_eui/session/home">Copy</button>
+                        </div>
+                        <pre>soli new my-app --eui &amp;&amp; cd my-app &amp;&amp; soli serve . --port 5011
+EUI_ALLOW_INSECURE_LOOPBACK=1 eui ws://127.0.0.1:5011/_eui/session/home</pre>
+                    </div>
+                    <p class="card__meta">
+                        No public server needed for desktop apps: <code>eui --pipe</code> and
+                        <code>soli desktop build --eui</code> bundle server and window together.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="mark">Session<span>§02</span></div>
+        <div>
+            <h2>Three processes, clear trust boundaries</h2>
+            <p>
+                Untrusted bytes never share a process with TLS keys, the clipboard, or the
+                GPU driver.
+            </p>
+
+            <div class="flow-arch">
+                <div class="stage">
+                    <b>1. Server</b>
+                    <p>Your application. Renders a plain-data node tree, diffs it against the session's last tree, interns atoms and styles once, and sends binary patches.</p>
+                </div>
+                <div class="flow-arrow" aria-hidden="true">&rarr;<span>WSS / pipe</span></div>
+                <div class="stage">
+                    <b>2. Window</b>
+                    <p>Privileged Rust shell (<code>winit</code> + <code>wgpu</code>). Owns the display, TLS 1.3, Ed25519 key pinning, clipboard, and OS dialogs. Never decodes a frame.</p>
+                </div>
+                <div class="flow-arrow" aria-hidden="true">&rarr;<span>IPC pipe</span></div>
+                <div class="stage">
+                    <b>3. Worker</b>
+                    <p>Confined sandbox: decodes frames, lays out trees, shapes text, verifies bytecode &amp; WGSL shaders. Landlock + seccomp allow <strong>37 syscalls</strong> on Linux; anything else kills it.</p>
+                </div>
+            </div>
+
+            <div class="pill-strip">
+                <span class="pill">BLAKE3 content-addressed assets</span>
+                <span class="pill">Ed25519 publisher key pinning</span>
+                <span class="pill">Capability manifest (deny by default)</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="mark">Code<span>§03</span></div>
+        <div>
+            <h2>Write UI in your server language</h2>
+            <p>
+                All seven server implementations produce identical wire frames with zero
+                runtime dependencies (except PHP's <code>ext-openssl</code>). Switch tabs
+                to compare the same counter.
+            </p>
+
+            <div class="lang-layout">
+                <div class="lang-tabs">
+                    <input type="radio" name="lang" id="lang-soli" checked>
+                    <input type="radio" name="lang" id="lang-ruby">
+                    <input type="radio" name="lang" id="lang-python">
+                    <input type="radio" name="lang" id="lang-node">
+                    <input type="radio" name="lang" id="lang-go">
+                    <input type="radio" name="lang" id="lang-php">
+                    <input type="radio" name="lang" id="lang-rust">
+
+                    <div class="lang-bar" role="tablist" aria-label="Server languages">
+                        <label for="lang-soli">Soli</label>
+                        <label for="lang-ruby">Ruby</label>
+                        <label for="lang-python">Python</label>
+                        <label for="lang-node">Node</label>
+                        <label for="lang-go">Go</label>
+                        <label for="lang-php">PHP</label>
+                        <label for="lang-rust">Rust</label>
+                    </div>
+
+                    <div class="lang-panel" data-lang="soli">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>examples/demo-app/app/controllers/live_controller.sl</span></div>
+<pre><span class="k">def</span> counter(event_data)
+  event = event_data[<span class="s">"event"</span>]
+  count = event_data[<span class="s">"state"</span>][<span class="s">"count"</span>] ?? <span class="n">0</span>
+  <span class="k">if</span> event == <span class="s">"increment"</span>; {<span class="s">"count"</span>: count + <span class="n">1</span>}
+  <span class="k">elsif</span> event == <span class="s">"decrement"</span>; {<span class="s">"count"</span>: count - <span class="n">1</span>}
+  <span class="k">else</span>; {<span class="s">"count"</span>: count}
+  <span class="k">end</span>
+<span class="k">end</span>
+
+<span class="k">def</span> counter_view(state)
+  count = state[<span class="s">"count"</span>] ?? <span class="n">0</span>
+  with_state({<span class="s">"count"</span>: count}, column(
+    {<span class="s">"pad"</span>: <span class="n">6</span>, <span class="s">"gap"</span>: <span class="n">4</span>, <span class="s">"bg"</span>: <span class="s">"surface.base"</span>},
+    [
+      text(<span class="s">"Counter"</span>, {<span class="s">"size"</span>: <span class="n">4</span>, <span class="s">"weight"</span>: <span class="s">"semibold"</span>}),
+      keyed(<span class="s">"value"</span>, text(count.to_s, {<span class="s">"size"</span>: <span class="n">7</span>})),
+      row({<span class="s">"gap"</span>: <span class="n">2</span>}, [
+        button(<span class="s">"−"</span>, <span class="s">"decrement"</span>),
+        local_button(<span class="s">"+"</span>, <span class="s">"state.count += 1; value.text = str(state.count)"</span>, <span class="s">"increment"</span>)
+      ])
+    ]
+  ))
+<span class="k">end</span>
+
+router_eui(<span class="s">"counter"</span>, <span class="s">"live#counter"</span>, <span class="s">"live#counter_view"</span>)</pre>
+                        </div>
+                    </div>
+
+                    <div class="lang-panel" data-lang="ruby">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>clients/eui-ruby — zero deps (also supports app.run_pipe)</span></div>
+<pre><span class="k">require</span> <span class="s">"eui"</span>
+
+app = <span class="k">EUI::App</span>.new
+app.component(<span class="s">"counter"</span>, initial: { count: <span class="n">0</span> }) <span class="k">do</span> |state, event|
+  <span class="k">case</span> event.name
+  <span class="k">when</span> <span class="s">"inc"</span> <span class="k">then</span> state[:count] += <span class="n">1</span>
+  <span class="k">when</span> <span class="s">"dec"</span> <span class="k">then</span> state[:count] -= <span class="n">1</span>
+  <span class="k">end</span>
+  column(pad: <span class="n">6</span>, gap: <span class="n">4</span>, bg: <span class="s">"surface.base"</span>) <span class="k">do</span>
+    text(<span class="s">"Counter"</span>, size: <span class="n">4</span>, weight: <span class="s">"semibold"</span>)
+    text(state[:count].to_s, size: <span class="n">7</span>)
+    row(gap: <span class="n">2</span>) { button(<span class="s">"−"</span>, <span class="s">"dec"</span>); button(<span class="s">"+"</span>, <span class="s">"inc"</span>) }
+  <span class="k">end</span>
+<span class="k">end</span></pre>
+                        </div>
+                    </div>
+
+                    <div class="lang-panel" data-lang="python">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>clients/eui-python — pure stdlib</span></div>
+<pre><span class="k">from</span> eui <span class="k">import</span> App, column, row, text, button
+
+app = App()
+<span class="c"># Handler receives (state, event); view returns a plain node tree.</span>
+<span class="c"># See clients/eui-python for the complete runnable server.</span></pre>
+                        </div>
+                    </div>
+
+                    <div class="lang-panel" data-lang="node">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>clients/eui-node — zero runtime dependencies</span></div>
+<pre><span class="k">import</span> { createApp, column, row, text, button } <span class="k">from</span> <span class="s">"./eui.js"</span>;
+<span class="c">// Node / Bun server speaking the exact binary protocol (01–06).</span>
+<span class="c">// See clients/eui-node and /docs/clients for setup.</span></pre>
+                        </div>
+                    </div>
+
+                    <div class="lang-panel" data-lang="go">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>clients/eui-go — pure Go stdlib</span></div>
+<pre><span class="k">package</span> main
+
+<span class="c">// Zero external dependencies; identical framing, atoms, styles, and patches.</span>
+<span class="c">// See clients/eui-go and /docs/clients for the runnable counter.</span></pre>
+                        </div>
+                    </div>
+
+                    <div class="lang-panel" data-lang="php">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>clients/eui-php — stdlib + ext-openssl</span></div>
+<pre><span class="c">&lt;?php</span>
+<span class="c">// Binary framing and Ed25519 manifest signing with ext-openssl.</span>
+<span class="c">// See clients/eui-php and /docs/clients for the runnable counter.</span></pre>
+                        </div>
+                    </div>
+
+                    <div class="lang-panel" data-lang="rust">
+                        <div class="codebox codebox--flat">
+                            <div class="codebox__head"><span>clients/eui-rust — standalone server SDK</span></div>
+<pre><span class="c">// Hand-written protocol server half; see also examples/counter-server.</span>
+<span class="c">// Full multi-language benchmark &amp; guide: /docs/clients.</span></pre>
+                        </div>
+                    </div>
+                </div>
+
+                <figure class="counter-shot">
+                    <img src="<%= public_path("images/samples/counter.png") %>" alt="Counter app rendered natively by eui-client" width="480" height="360">
+                    <figcaption>
+                        Actual native render. Roles like <code>surface.base</code> adapt
+                        to the viewer's dark mode and font size automatically.
+                    </figcaption>
+                </figure>
+            </div>
+
+            <p class="note">
+                <code>local_button</code> compiles a tiny handler to verified, fuel-metered
+                bytecode so <strong>+</strong> repaints immediately before confirming with
+                the server. Authorisation is never local. Explore the
+                <a href="/components">component reference</a> (267 native examples) or
+                <a href="/docs/clients">compare all 7 server SDKs &rarr;</a>
+            </p>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="mark">Wire<span>§04</span></div>
+        <div>
+            <h2>One update, byte for byte</h2>
+            <p>
+                After the initial tree is mounted, changing a cell sends only the op, the
+                target node ID, and the new UTF-8 string. Hover or focus any byte to inspect it.
+            </p>
 
             <figure class="frame">
                 <div class="frame-head">
@@ -24,31 +282,31 @@
                 </div>
 
                 <div class="bytes" id="bytes">
-                    <span class="field f-frame" data-read="r-frame" style="animation-delay:0ms">
+                    <span class="field f-frame" tabindex="0" data-read="r-env" style="animation-delay:0ms">
                         <span class="hex">03</span><span class="name">frame: batch</span>
                     </span>
-                    <span class="field f-len" data-read="r-len" style="animation-delay:40ms">
+                    <span class="field f-len" tabindex="0" data-read="r-env" style="animation-delay:40ms">
                         <span class="hex">14</span><span class="name">length 20</span>
                     </span>
-                    <span class="field f-num" data-read="r-seq" style="animation-delay:80ms">
+                    <span class="field f-num" tabindex="0" data-read="r-env" style="animation-delay:80ms">
                         <span class="hex">02</span><span class="name">seq 2</span>
                     </span>
-                    <span class="field f-len" data-read="r-count" style="animation-delay:120ms">
+                    <span class="field f-len" tabindex="0" data-read="r-env" style="animation-delay:120ms">
                         <span class="hex">01</span><span class="name">1 op</span>
                     </span>
-                    <span class="field f-op" data-read="r-op" style="animation-delay:160ms">
+                    <span class="field f-op" tabindex="0" data-read="r-op" style="animation-delay:160ms">
                         <span class="hex">23</span><span class="name">set_text</span>
                     </span>
-                    <span class="field f-num" data-read="r-node" style="animation-delay:200ms">
+                    <span class="field f-num" tabindex="0" data-read="r-node" style="animation-delay:200ms">
                         <span class="hex">8d 01</span><span class="name">node 141</span>
                     </span>
-                    <span class="field f-op" data-read="r-kind" style="animation-delay:240ms">
+                    <span class="field f-op" tabindex="0" data-read="r-text" style="animation-delay:240ms">
                         <span class="hex">01</span><span class="name">inline text</span>
                     </span>
-                    <span class="field f-len" data-read="r-bytes" style="animation-delay:280ms">
+                    <span class="field f-len" tabindex="0" data-read="r-text" style="animation-delay:280ms">
                         <span class="hex">0d</span><span class="name">13 bytes</span>
                     </span>
-                    <span class="field f-text" data-read="r-text" style="animation-delay:320ms">
+                    <span class="field f-text" tabindex="0" data-read="r-text" style="animation-delay:320ms">
                         <span class="hex">31 20 39 38 34 2c 20 34 32 20 e2 82 ac</span><span class="name">“1 984, 42 €”</span>
                     </span>
                 </div>
@@ -62,22 +320,17 @@
                 </div>
 
                 <div class="reads">
-                    <p class="read" id="r-op"><b>The verb</b>Twenty-three is <code>set_text</code>. There are twenty ops in the whole protocol, and a client that meets a twenty-first refuses the frame.</p>
-                    <p class="read" id="r-node"><b>The address</b>Node 141 already exists on the client. Nothing is re-sent around it: no row, no table, no page.</p>
-                    <p class="read" id="r-text"><b>The payload</b>Thirteen bytes of UTF-8 — the number a person actually reads. Nine bytes carried it.</p>
+                    <p class="read" id="r-env"><b>Envelope (4 B)</b>Batch frame (<code>03</code>), 20-byte length (<code>14</code>), sequence <code>02</code>, and <code>01</code> op.</p>
+                    <p class="read" id="r-op"><b>Verb (1 B)</b><code>23</code> is <code>set_text</code>. Twenty ops exist in the protocol; any unknown op is refused.</p>
+                    <p class="read" id="r-node"><b>Target (2 B)</b>Varint node <code>141</code> already exists on the client. Nothing around it is re-sent.</p>
+                    <p class="read" id="r-text"><b>Payload (15 B)</b>Inline tag (<code>01</code>), length <code>0d</code> (13), and the UTF-8 string people actually read.</p>
                 </div>
             </figure>
-        </div>
-    </section>
 
-    <section>
-        <div class="mark">Wire<span>§02</span></div>
-        <div>
-            <h2>The same table, measured twice</h2>
+            <h3 class="subhead">The same 50-row table, measured twice</h3>
             <p>
-                Fifty rows, four columns, keyed, six shared style records — an invoice
-                table. Against it, the same table as HTML carrying the classes such a
-                table really carries, unindented: the favourable case for HTML.
+                Fifty rows, four columns, keyed, six shared style records — compared against
+                unindented HTML carrying realistic Tailwind classes.
             </p>
 
             <div class="scale">
@@ -94,194 +347,107 @@
             </div>
 
             <p class="note">
-                Both sides carry the same 2 337 bytes of text, which neither can
-                compress away, so the honest headline is the structure: 2 282 bytes
-                against 12 025, or <strong>5.3×</strong>. The regression budget is set
-                at 4×, below what was measured, so drift does not trip it and a real
-                regression does. Source: <code>crates/eui-proto/tests/size_budget.rs</code>.
+                Structure alone is 2 282 B vs 12 025 B (<strong>5.3&times;</strong>).
+                <strong>Honest caveat:</strong> under gzip, HTML is smaller (910 B vs 1 491 B)
+                because repeated tags compress well. EUI's win is what the client never does:
+                no HTML parse, no CSS cascade, no untyped reflow, no JS JIT, and 22 B updates
+                after mount. Source: <code>crates/eui-proto/tests/size_budget.rs</code>.
             </p>
         </div>
     </section>
 
-    <section>
-        <div class="mark">Budgets<span>§10</span></div>
+    <section class="band">
+        <div class="mark">Fit<span>§05</span></div>
+        <div>
+            <h2>When to use EUI — and when not to</h2>
+            <div class="grid-2 cards-hairline">
+                <div class="card card--good">
+                    <div class="card__head"><b>Good fit</b></div>
+                    <ul class="fit-list fit-list--yes">
+                        <li>Stateful business apps, dashboards, admin panels, CRMs, and internal tools.</li>
+                        <li>Data-heavy tables (10 000+ virtualised rows), live chat, and specialist editors.</li>
+                        <li>Backend teams (Ruby, Python, PHP, Node, Go, Rust, Soli) skipping a JS SPA + Electron stack.</li>
+                        <li>Security-sensitive apps wanting zero downloaded JS and deny-by-default capabilities.</li>
+                    </ul>
+                </div>
+                <div class="card card--bad">
+                    <div class="card__head"><b>Not built for</b></div>
+                    <ul class="fit-list fit-list--no">
+                        <li>Public marketing sites, blogs, or anything requiring search-engine indexing and view-source.</li>
+                        <li>Offline-first collaborative apps that run full business logic with no server.</li>
+                        <li>Browser extensions, arbitrary third-party web embeds, or custom CSS art.</li>
+                        <li>Production apps requiring macOS/Windows kernel sandboxing today.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="mark">Refusals<span>§06</span></div>
+        <div>
+            <h2>Security by subtraction</h2>
+            <p>
+                These are not defaults you have to lock down — the client has no code path to do them.
+            </p>
+
+            <ul class="refusals refusals--grid">
+                <li><span><strong>No native code or JIT.</strong> Only verified, fuel-metered bytecode and countable-loop WGSL shaders (when <code>scene</code> is granted) ever run.<br><cite>spec 07 · spec 11</cite></span></li>
+                <li><span><strong>No CSS cascade.</strong> Styles arrive pre-computed as fixed 64-byte records — one array lookup.<br><cite>spec 02</cite></span></li>
+                <li><span><strong>No silent hardware access.</strong> Clipboard, camera, MIDI, and filesystem require explicit user-granted capabilities.<br><cite>spec 01</cite></span></li>
+                <li><span><strong>Minimal fingerprint surface.</strong> No keylogging outside focused fields, no font enumeration, no canvas readback.<br><cite>spec 08</cite></span></li>
+                <li><span><strong>No unsolicited navigation.</strong> Links open only on your click; no op can open a URL on its own.<br><cite>spec 03 §3.5 · spec 08 §8.1</cite></span></li>
+                <li><span><strong>No plain HTTP fallback.</strong> TLS 1.3 or no session (except explicit loopback dev mode).<br><cite>spec 01</cite></span></li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="band">
+        <div class="mark">Budgets<span>§07</span></div>
         <div>
             <h2>Numbers that come from a run</h2>
             <p>
-                A budget nobody measured is a slogan. These are measured, and the ones
-                that are still targets say so.
+                A budget nobody measured is a slogan. Release measurements come from
+                <code>cargo run --release -p xtask -- bench</code> and <code>spec/10-budgets.md</code>.
             </p>
 
-            <dl class="dims">
+            <dl class="dims dims--grid">
                 <div class="dim">
                     <dt>22 B</dt>
-                    <dd>a one-cell update, against a 40-byte budget<small>measured</small></dd>
+                    <dd>One-cell update (budget &lt; 40 B)<span class="badge badge--ok">measured</span></dd>
                 </div>
                 <div class="dim">
                     <dt>201 B</dt>
-                    <dd>reversing fifty keyed rows — forty-nine moves, no subtree re-sent<small>measured</small></dd>
+                    <dd>Reversing 50 keyed rows — 49 moves, no subtree re-sent<span class="badge badge--ok">measured</span></dd>
                 </div>
                 <div class="dim">
-                    <dt>0 %</dt>
-                    <dd>CPU at rest, and zero wakeups: the loop waits, it does not poll<small>architecture, not a setting</small></dd>
+                    <dt>134 µs</dt>
+                    <dd>Scroll step on a 10 000-row virtualised table (budget &lt; 2 ms)<span class="badge badge--ok">measured</span></dd>
                 </div>
                 <div class="dim">
-                    <dt>80 ms</dt>
-                    <dd>launch to first pixel<small>target</small></dd>
+                    <dt>15.3 MB</dt>
+                    <dd>RSS growth for 10 000 rows with real text (budget &lt; 45 MB)<span class="badge badge--ok">measured</span></dd>
                 </div>
                 <div class="dim">
-                    <dt>12 MB</dt>
-                    <dd>the stripped client, two variable fonts included<small>target — 16.28 MB today, and the miss is published</small></dd>
+                    <dt>0 % CPU</dt>
+                    <dd>Idle at rest, zero wakeups (<code>ControlFlow::Wait</code>)<span class="badge badge--info">architecture</span></dd>
+                </div>
+                <div class="dim">
+                    <dt>19.21 MB</dt>
+                    <dd>Stripped x86-64 Linux client binary (budget 12 MB; wgpu 30, AccessKit, 4 fonts, audio/video)<span class="badge badge--miss">over budget</span></dd>
                 </div>
             </dl>
         </div>
     </section>
 
-    <section>
-        <div class="mark">Session<span>§01</span></div>
-        <div>
-            <h2>Three processes, and what each may do</h2>
-
-            <div class="flow">
-                <div class="stage">
-                    <b>Server</b>
-                    <p>Your application. It renders a tree of nodes, diffs it against the tree this session last received, and sends the patches. Written in Soli, or in anything that speaks the format.</p>
-                </div>
-                <div class="stage">
-                    <b>Window</b>
-                    <p>Owns the display, the GPU, TLS and the clipboard. It never decodes a frame. When it is asked to close, it closes.</p>
-                </div>
-                <div class="stage">
-                    <b>Worker</b>
-                    <p>Everything that reads bytes a server chose: frames, layout, text, pictures, sound, bytecode, and a scene&rsquo;s shader and mesh. Confined by Landlock and seccomp — 37 system calls, and any other one kills it.</p>
-                </div>
-            </div>
-
-            <p class="note">
-                The client fetches assets by BLAKE3 hash, verifies them, and pins the
-                publisher's Ed25519 key on first visit. A capability the manifest does
-                not ask for has no code path at all.
-            </p>
-        </div>
-    </section>
-
-    <section>
-        <div class="mark">Soli<span>§06</span></div>
-        <div>
-            <h2>What an application looks like</h2>
-            <p>
-                A component is two functions and a route. The handler takes an event
-                and the state and returns the next state; the view takes the state and
-                returns a tree, as plain data. Soli interns the atoms and the styles
-                once per session, diffs the tree against the one this client already
-                has, and sends the patches. This is the counter from
-                <code>examples/demo-app</code>, quoted whole.
-            </p>
-
-            <div class="pair">
-                <div class="pane">
-                    <b>live_controller.sl</b>
-<pre><span class="c"># The handler: an event and a state in, the next state out.</span>
-<span class="k">def</span> counter(event_data)
-  event = event_data[<span class="s">"event"</span>]
-  count = event_data[<span class="s">"state"</span>][<span class="s">"count"</span>] ?? <span class="n">0</span>
-
-  <span class="k">if</span> event == <span class="s">"increment"</span>
-    {<span class="s">"count"</span>: count + <span class="n">1</span>}
-  <span class="k">elsif</span> event == <span class="s">"decrement"</span>
-    {<span class="s">"count"</span>: count - <span class="n">1</span>}
-  <span class="k">else</span>
-    {<span class="s">"count"</span>: count}
-  <span class="k">end</span>
-<span class="k">end</span></pre>
-<pre><span class="c"># The view: state in, node tree out. Plain data.</span>
-<span class="k">def</span> counter_view(state)
-  count = state[<span class="s">"count"</span>] ?? <span class="n">0</span>
-  with_state({<span class="s">"count"</span>: count}, column(
-    {<span class="s">"pad"</span>: <span class="n">6</span>, <span class="s">"gap"</span>: <span class="n">4</span>, <span class="s">"bg"</span>: <span class="s">"surface.base"</span>},
-    [
-      text(<span class="s">"Counter"</span>, {<span class="s">"size"</span>: <span class="n">4</span>, <span class="s">"weight"</span>: <span class="s">"semibold"</span>}),
-      keyed(<span class="s">"value"</span>, text(count.to_s, {<span class="s">"size"</span>: <span class="n">7</span>})),
-      row({<span class="s">"gap"</span>: <span class="n">2</span>}, [
-        button(<span class="s">"−"</span>, <span class="s">"decrement"</span>),
-        local_button(<span class="s">"+"</span>,
-          <span class="s">"state.count += 1; value.text = str(state.count)"</span>,
-          <span class="s">"increment"</span>)
-      ])
-    ]
-  ))
-<span class="k">end</span></pre>
-<pre><span class="c"># config/routes.sl</span>
-router_eui(<span class="s">"counter"</span>, <span class="s">"live#counter"</span>, <span class="s">"live#counter_view"</span>)</pre>
-                </div>
-
-                <div class="pane">
-                    <b>what the client draws</b>
-                    <div class="draw">
-                        <span class="t">Counter</span>
-                        <span class="v">42</span>
-                        <span class="btns">
-                            <span class="btn ghost">−</span>
-                            <span class="btn">+</span>
-                        </span>
-                        <small>No stylesheet reached the client: <code>surface.base</code> and the type scale are roles it resolves itself, so the viewer's dark mode and font size are theirs, not the application's.</small>
-                    </div>
-
-                    <div class="legend">
-                        <span class="l-server">− asks the server</span>
-                        <span class="l-local">+ answers locally</span>
-                    </div>
-                </div>
-            </div>
-
-            <p class="note">
-                <code>local_button</code> carries a statement compiled to bytecode,
-                verified by the client before it first runs and metered by fuel: the
-                <strong>+</strong> repaints in the frame you pressed it, then tells the
-                server, which confirms or corrects. Nothing a local handler does is
-                trusted — authorisation is never local.
-            </p>
-
-            <p class="note">
-                <code>column</code>, <code>text</code>, <code>button</code> and other
-                components are Soli functions. You can copy them and adapt them.
-                The <a href="/components">component reference</a> pairs native
-                previews with live examples and Soli code. It also documents
-                the eight keys of a node, the thirty-nine
-                style keys and the thirty-three colour roles.
-            </p>
-        </div>
-    </section>
-
-    <section>
-        <div class="mark">Refusals<span>§08</span></div>
-        <div>
-            <h2>What it will not do</h2>
-            <p>
-                Most of the safety here is subtraction. These are not defaults to be
-                turned off; the client has no way to do them.
-            </p>
-
-            <ul class="refusals">
-                <li><span>Run downloaded native code, or JIT anything. Exactly two kinds of executable content reach the client and each has a verifier of its own: local handlers, as bytecode on a whitelisted opcode set metered by fuel; and — only where the <code>scene</code> capability was granted — a WGSL module whose loops must be countable, because a fragment stage cannot be stopped once it is running.<br><cite>spec 07 — bytecode · spec 11 — shaders</cite></span></li>
-                <li><span>Resolve a cascade. Styles arrive already computed, as fixed 64-byte records; the client does one array lookup.<br><cite>spec 02 — wire format</cite></span></li>
-                <li><span>Read the clipboard, the camera or the filesystem without a capability the person granted.<br><cite>spec 01 — transport</cite></span></li>
-                <li><span>Report a keystroke outside a focused field, enumerate fonts, or read back a canvas. The fingerprint surface is close to nothing.<br><cite>spec 08 — security</cite></span></li>
-                <li><span>Open a web address of its own accord. A link opens because <em>you</em> clicked it: there is no op that opens an address and no event that reports one, so a page learns nothing by trying and a person who never clicks is never correlated. Granting <code>net.open</code> does mean a server may put a token in an address you do click, and that is the one asterisk on the line above — written down rather than discovered.<br><cite>spec 03 §3.5 · spec 08 §8.1</cite></span></li>
-                <li><span>Fall back to plain HTTP. TLS 1.3, or no session.<br><cite>spec 01 — transport</cite></span></li>
-            </ul>
-        </div>
-    </section>
-
-    <section>
-        <div class="mark">Standing<span>§09</span></div>
+    <section class="band">
+        <div class="mark">Standing<span>§08</span></div>
         <div>
             <h2>Where it actually is</h2>
             <p>
-                The protocol, the client and the Soli integration exist and are
-                tested. The phones build and ship on every push, and nobody has sat
-                down with them. The full account, crate by crate, is on the status
-                page.
+                Desktop works and is heavily tested. Mobile builds ship on every push but have
+                never run on a physical device. Full crate-by-crate breakdown lives on
+                <a href="/docs/status">/docs/status</a> and the <a href="/gaps">desktop gap audit</a>.
             </p>
 
             <table class="ledger">
@@ -290,51 +456,63 @@ router_eui(<span class="s">"counter"</span>, <span class="s">"live#counter"</spa
                 </thead>
                 <tbody>
                     <tr><td>Wire format, decoder, fuzzing</td><td class="yes">Built</td><td>93 tests, 4 fuzz targets</td></tr>
-                    <tr><td>Layout, text, renderer</td><td class="yes">Built</td><td>129 tests, golden pixels</td></tr>
-                    <tr><td>Client: session, input, IME, accessibility</td><td class="yes">Built</td><td>374 tests</td></tr>
-                    <tr><td>Local handlers: the bytecode VM</td><td class="yes">Built</td><td>16 tests</td></tr>
-                    <tr><td>Sound and moving pictures</td><td class="yes">Built</td><td>14 in the mixer, 9 in the video decoder</td></tr>
-                    <tr><td>3D scenes and the shader verifier</td><td class="yes">Built</td><td>41 tests, 1 fuzz target</td></tr>
-                    <tr><td>Sandbox: Landlock, seccomp, no core dump</td><td class="yes">Built</td><td>Linux only</td></tr>
+                    <tr><td>Layout, text, wgpu renderer</td><td class="yes">Built</td><td>129 tests, golden pixels</td></tr>
+                    <tr><td>Client: session, input, IME, a11y, DevTools</td><td class="yes">Built</td><td>374+ tests</td></tr>
+                    <tr><td>Local handlers: bytecode VM</td><td class="yes">Built</td><td>16 tests</td></tr>
+                    <tr><td>Sound and moving pictures</td><td class="yes">Built</td><td>14 mixer, 9 video</td></tr>
+                    <tr><td>3D scenes &amp; WGSL verifier</td><td class="yes">Built</td><td>41 tests, 1 fuzz target</td></tr>
+                    <tr><td>Sandbox: Landlock + seccomp</td><td class="yes">Built</td><td>Linux only</td></tr>
                     <tr><td>Sandbox on macOS and Windows</td><td class="no">Not started</td><td>—</td></tr>
-                    <tr><td>Android, iOS</td><td class="part">Built, untested</td><td>rolling APK and iOS builds</td></tr>
+                    <tr><td>Android, iOS</td><td class="part">Built, untested</td><td>rolling APK &amp; iOS builds</td></tr>
                 </tbody>
             </table>
 
             <p class="note">
-                753 tests in all, counted on 2026-09-20, and every figure above
-                is a number <code>cargo test --workspace</code> will give you back.
-                A desktop artifact is 52.6 MB today against a 15 MB promise — it was
-                76 MB until the runtime it embeds learned to drop what an application
-                never calls. The reason for what is left is that runtime, not the
-                window: the interpreter alone is 10 MB. Both numbers are on the status
-                page with the rest of the losses.
+                Counts above are from the client workspace (<code>cargo test --workspace</code>).
+                A standalone <code>soli desktop build</code> bundle (which embeds the Soli
+                interpreter alongside the client) is 52.6 MB against a 15 MB goal — separate
+                from the 19.21 MB <code>eui</code> client binary above.
             </p>
         </div>
     </section>
 
-    <footer>
-        <span>EUI · a protocol, a client, a specification</span>
-        <a href="/docs/status">Status, in full</a>
-        <a href="https://github.com/solisoft/eui">Source</a>
-        <a href="https://soli-lang.com">Soli</a>
-    </footer>
+    <%- partial("layouts/footer", {}) %>
 </main>
 
 <script>
-    // Hovering a field lights the paragraph that explains it, and the
-    // other way round. Nothing else on this page needs script.
     (function () {
+        // Highlight all byte fields that share the hovered/focused explanation card.
         var fields = document.querySelectorAll('.field[data-read]');
+        var reads = document.querySelectorAll('.read[id]');
+        function setOn(id, on) {
+            fields.forEach(function (f) {
+                if (f.dataset.read === id) f.classList.toggle('on', on);
+            });
+            var card = document.getElementById(id);
+            if (card) card.classList.toggle('on', on);
+        }
         fields.forEach(function (field) {
-            var read = document.getElementById(field.dataset.read);
-            if (!read) return;
-            var on = function () { field.classList.add('on'); read.classList.add('on'); };
-            var off = function () { field.classList.remove('on'); read.classList.remove('on'); };
-            field.addEventListener('mouseenter', on);
-            field.addEventListener('mouseleave', off);
-            read.addEventListener('mouseenter', on);
-            read.addEventListener('mouseleave', off);
+            var id = field.dataset.read;
+            field.addEventListener('mouseenter', function () { setOn(id, true); });
+            field.addEventListener('mouseleave', function () { setOn(id, false); });
+            field.addEventListener('focus', function () { setOn(id, true); });
+            field.addEventListener('blur', function () { setOn(id, false); });
+        });
+        reads.forEach(function (read) {
+            read.addEventListener('mouseenter', function () { setOn(read.id, true); });
+            read.addEventListener('mouseleave', function () { setOn(read.id, false); });
+        });
+
+        // Progressive copy buttons for quickstart commands.
+        document.querySelectorAll('[data-copy]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (!navigator.clipboard) return;
+                navigator.clipboard.writeText(btn.getAttribute('data-copy')).then(function () {
+                    var prev = btn.textContent;
+                    btn.textContent = 'Copied';
+                    setTimeout(function () { btn.textContent = prev; }, 1400);
+                });
+            });
         });
     })();
 </script>

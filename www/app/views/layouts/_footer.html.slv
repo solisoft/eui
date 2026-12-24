@@ -1,0 +1,30 @@
+<footer class="site-footer">
+    <div class="site-footer__brand">
+        <a class="wordmark" href="/"><b>EUI</b></a>
+        <p>A binary UI protocol, a native Rust GPU client, and a specification. MIT core.</p>
+    </div>
+    <div class="site-footer__cols">
+        <div>
+            <b>Product</b>
+            <a href="/demo">Live Demo</a>
+            <a href="/samples">Samples</a>
+            <a href="/components">Components</a>
+            <a href="/scores">Scores (&lt;eui-score&gt;)</a>
+        </div>
+        <div>
+            <b>Documentation</b>
+            <a href="/docs">Docs &amp; Overview</a>
+            <a href="/spec">Specification (00–11)</a>
+            <a href="/docs/clients">Server SDKs (7 languages)</a>
+            <a href="/#quickstart">Quickstart</a>
+        </div>
+        <div>
+            <b>Engineering</b>
+            <a href="/docs/status">Status, in full</a>
+            <a href="/gaps">Desktop Gaps</a>
+            <a href="/controls">Control States</a>
+            <a href="https://github.com/solisoft/eui">GitHub</a>
+            <a href="https://soli-lang.com">Soli</a>
+        </div>
+    </div>
+</footer>
