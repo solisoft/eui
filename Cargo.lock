@@ -1196,7 +1196,7 @@ dependencies = [
 [[package]]
 name = "eui-math"
 version = "0.12.2"
-source = "git+https://github.com/solisoft/eui-score?rev=5ba573d532b1b5d2e7e309ea40f662fbd3504db1#5ba573d532b1b5d2e7e309ea40f662fbd3504db1"
+source = "git+https://github.com/solisoft/eui-score?rev=d9a1cd36ca7498d1dd264a364b3b07bdd3616217#d9a1cd36ca7498d1dd264a364b3b07bdd3616217"
 
 [[package]]
 name = "eui-package"
@@ -1233,7 +1233,7 @@ dependencies = [
 [[package]]
 name = "eui-score"
 version = "0.12.2"
-source = "git+https://github.com/solisoft/eui-score?rev=5ba573d532b1b5d2e7e309ea40f662fbd3504db1#5ba573d532b1b5d2e7e309ea40f662fbd3504db1"
+source = "git+https://github.com/solisoft/eui-score?rev=d9a1cd36ca7498d1dd264a364b3b07bdd3616217#d9a1cd36ca7498d1dd264a364b3b07bdd3616217"
 dependencies = [
  "serde_json",
 ]

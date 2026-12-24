@@ -102,7 +102,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: solisoft/eui-score
-          ref: 5ba573d532b1b5d2e7e309ea40f662fbd3504db1
+          ref: d9a1cd36ca7498d1dd264a364b3b07bdd3616217
           path: .eui-score
 
       - name: Build the score element
@@ -233,7 +233,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: solisoft/eui-score
-          ref: 5ba573d532b1b5d2e7e309ea40f662fbd3504db1
+          ref: d9a1cd36ca7498d1dd264a364b3b07bdd3616217
           path: .eui-score
 
       - name: Build the score element

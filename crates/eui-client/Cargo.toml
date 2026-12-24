@@ -30,8 +30,8 @@ eui-video = { path = "../eui-video", version = "0.12.2" }
 # `solisoft/eui-score` repository (AGPL-3.0-or-later, separate from EUI's MIT).
 # Both are optional features (`score`, `math`) so `eui-client` can be built
 # pure MIT without them (`--no-default-features` or omitting those features).
-eui-score = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1", optional = true }
-eui-math = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1", optional = true }
+eui-score = { git = "https://github.com/solisoft/eui-score", rev = "d9a1cd36ca7498d1dd264a364b3b07bdd3616217", optional = true }
+eui-math = { git = "https://github.com/solisoft/eui-score", rev = "d9a1cd36ca7498d1dd264a364b3b07bdd3616217", optional = true }
 winit = "0.30"
 wgpu = "30"
 # Reinterpreting a validated mesh as bytes across the worker pipe, and back.
