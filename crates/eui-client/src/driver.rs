@@ -785,6 +785,7 @@ struct TrackDrag {
 /// `change` fires only when seed and value differ.
 #[derive(Debug, Clone)]
 struct Edit {
+    history: EditHistory,
     seed: String,
     value: String,
     caret: usize,
@@ -800,7 +801,43 @@ struct Edit {
     typed_at: Option<Instant>,
 }
 
+#[derive(Clone, Debug, Default)]
+struct EditHistory {
+    undo: Vec<(String, usize, usize)>,
+    redo: Vec<(String, usize, usize)>,
+}
+
 impl Edit {
+    fn remember(&mut self, secret: bool) {
+        self.history.redo.clear();
+        // Keep at most 32 edits of a small field, and never a password.
+        if secret || self.value.len() > 8192 {
+            self.history.undo.clear();
+            return;
+        }
+        if self.history.undo.len() == 32 {
+            self.history.undo.remove(0);
+        }
+        self.history.undo.push((self.value.clone(), self.caret, self.anchor));
+    }
+
+    fn restore(&mut self, redo: bool) -> bool {
+        let h = &mut self.history;
+        let (from, to) = if redo { (&mut h.redo, &mut h.undo) } else { (&mut h.undo, &mut h.redo) };
+        let Some((value, caret, anchor)) = from.pop() else {
+            return false;
+        };
+        if self.value.len() <= 8192 {
+            to.push((std::mem::take(&mut self.value), self.caret, self.anchor));
+        } else {
+            to.clear();
+        }
+        self.value = value;
+        self.caret = caret;
+        self.anchor = anchor;
+        true
+    }
+
     fn selection(&self) -> std::ops::Range<usize> {
         self.caret.min(self.anchor)..self.caret.max(self.anchor)
     }
@@ -1706,6 +1743,7 @@ pub struct Driver {
     /// and the mode it is for: in the other mode the theme's own colours
     /// show, so a light/dark switch still switches something.
     desktop_colors: Vec<(eui_theme::Role, u32)>,
+    appearance: [u8; 4],
     desktop_mode: Option<ThemeMode>,
 }
 
@@ -1800,6 +1838,7 @@ impl Driver {
             redraw: true,
             closed: None,
             desktop_colors: Vec::new(),
+            appearance: [0; 4],
             desktop_mode: None,
             windows: HashMap::new(),
             scores: crate::score::Scores::default(),
@@ -2105,6 +2144,10 @@ impl Driver {
     /// The tree.
     pub fn session(&self) -> &Session {
         &self.session
+    }
+
+    pub(crate) fn inspected_style(&self, ix: NodeIx) -> eui_layout::Style {
+        eui_layout::Style::resolve(&self.session.style_of(ix), &self.resolved)
     }
 
     /// The last layout, valid after [`Self::paint`].
@@ -2904,6 +2947,9 @@ impl Driver {
         if moved {
             if let Some(old) = self.focused.take() {
                 self.preedit.clear();
+                if let Some(edit) = self.session.node(old).and_then(|n| self.edits.get_mut(&n.id)) {
+                    edit.history = EditHistory::default();
+                }
                 self.show_edit(old);
                 out.extend(self.commit_edit(old));
                 out.extend(self.emit(old, EventKind::Blur, Value::Null));
@@ -3561,12 +3607,48 @@ impl Driver {
         }
     }
 
+    pub(crate) fn preview(&mut self, id: u64, options: [u8; 4]) {
+        if id == 0 {
+            self.appearance = options;
+            self.resolve_theme();
+        } else {
+            self.session.preview_style(id, options[0], options[1]);
+        }
+        self.layout.invalidate_all();
+        self.paint_cache.clear();
+        self.invalidate();
+        self.touched = true;
+    }
+
     /// Resolve the theme for the viewer, the desktop's colours on top when
     /// the viewer is in the desktop's mode.
     fn resolve_theme(&mut self) {
-        self.resolved = self.theme.resolve(self.viewer);
+        let [accent, density, font, corner] = self.appearance;
+        let mut viewer = self.viewer;
+        viewer.density = match density {
+            1 => eui_proto::Density::Compact,
+            2 => eui_proto::Density::Comfortable,
+            _ => viewer.density,
+        };
+        viewer.font_scale *= match font {
+            1 => 0.9,
+            2 => 1.15,
+            3 => 1.3,
+            _ => 1.,
+        };
+        self.resolved = self.theme.resolve(viewer);
         if self.desktop_mode == Some(self.viewer.mode) {
             self.resolved.apply_overrides(&self.desktop_colors);
+        }
+        if let Some(&color) = [0x3455d6ff, 0x087454ff, 0xac305cff].get(accent.wrapping_sub(1) as usize) {
+            self.resolved.apply_overrides(&[(eui_theme::Role::AccentBase, color), (eui_theme::Role::AccentOn, 0xffffffff)]);
+        }
+        for r in &mut self.resolved.radius {
+            *r *= match corner {
+                1 => 0.,
+                2 => 1.6,
+                _ => 1.,
+            };
         }
     }
 
@@ -3689,7 +3771,7 @@ impl Driver {
         let id = self.session.node(f).map(|n| n.id).unwrap_or(0);
         let seed = self.session.text_of(f).unwrap_or("").to_owned();
         let len = seed.len();
-        Some(self.edits.entry(id).or_insert_with(|| Edit { seed: seed.clone(), value: seed, caret: len, anchor: len, scroll_x: 0.0, typed_at: None }))
+        Some(self.edits.entry(id).or_insert_with(|| Edit { history: EditHistory::default(), seed: seed.clone(), value: seed, caret: len, anchor: len, scroll_x: 0.0, typed_at: None }))
     }
 
     /// 03 §3.1: a paste reaches a node that declared `typing`, though its
@@ -3718,9 +3800,13 @@ impl Driver {
         let Some(f) = self.focused else {
             return Vec::new();
         };
+        let secret = self.session.is_secret(f);
         let Some(edit) = self.edit_mut(f) else {
             return Vec::new();
         };
+        if !t.is_empty() || !edit.selection().is_empty() {
+            edit.remember(secret);
+        }
         edit.insert(t);
         self.show_edit(f);
         self.note_typing(f);
@@ -4596,7 +4682,19 @@ impl Driver {
         let before = (edit.value.len(), edit.caret, edit.anchor);
         let mut copied = None;
         let mut hid = false;
+        let mut restored = false;
+        let selected = !edit.selection().is_empty();
+        if (key == "Backspace" && (selected || edit.caret > 0))
+            || (key == "Delete" && (selected || edit.caret < edit.value.len()))
+            || (ctrl && matches!(key, "x" | "X") && selected)
+            || (key == "Enter" && multiline)
+        {
+            edit.remember(secret);
+        }
         match key {
+            "z" | "Z" | "y" | "Y" if ctrl && !secret && modifiers & 4 == 0 => {
+                restored = edit.restore(shift || key.eq_ignore_ascii_case("y"));
+            }
             "Backspace" => edit.delete(false),
             "Delete" => edit.delete(true),
             "ArrowLeft" => {
@@ -4688,7 +4786,7 @@ impl Driver {
             "Enter" if multiline => edit.insert("\n"),
             _ => return false,
         }
-        let moved = (edit.value.len(), edit.caret, edit.anchor) != before;
+        let moved = restored || (edit.value.len(), edit.caret, edit.anchor) != before;
         let took = copied.is_some();
         if took {
             self.clipboard = copied;
@@ -4725,8 +4823,13 @@ impl Driver {
         let Some(edit) = self.edits.get_mut(&id) else {
             return;
         };
+        if edit.value == value && !self.session.is_secret(ix) {
+            edit.seed = value;
+            edit.typed_at = None;
+            return;
+        }
         let end = value.len();
-        *edit = Edit { seed: value.clone(), value, caret: end, anchor: end, scroll_x: 0.0, typed_at: None };
+        *edit = Edit { history: EditHistory::default(), seed: value.clone(), value, caret: end, anchor: end, scroll_x: 0.0, typed_at: None };
     }
 
     fn note_typing(&mut self, f: NodeIx) {
@@ -4852,7 +4955,6 @@ impl Driver {
         Some((src, it))
     }
 
-    /// Where in the music of `s` the point `(x, y)` is (06 §1.5).
     /// Where in the music of `s` the point `(x, y)` is (06 §1.5), and half
     /// a staff space in px as it is drawn.
     #[cfg(feature = "score")]
@@ -5365,10 +5467,10 @@ impl Driver {
     }
 }
 
+mod assets;
 mod audio;
 mod consent;
 mod dragging;
-mod assets;
 mod islands;
 mod painting;
 mod transitions;
