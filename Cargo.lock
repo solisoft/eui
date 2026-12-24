@@ -1196,6 +1196,7 @@ dependencies = [
 [[package]]
 name = "eui-math"
 version = "0.12.2"
+source = "git+https://github.com/solisoft/eui-score?rev=5ba573d532b1b5d2e7e309ea40f662fbd3504db1#5ba573d532b1b5d2e7e309ea40f662fbd3504db1"
 
 [[package]]
 name = "eui-package"
@@ -1232,25 +1233,9 @@ dependencies = [
 [[package]]
 name = "eui-score"
 version = "0.12.2"
+source = "git+https://github.com/solisoft/eui-score?rev=5ba573d532b1b5d2e7e309ea40f662fbd3504db1#5ba573d532b1b5d2e7e309ea40f662fbd3504db1"
 dependencies = [
  "serde_json",
-]
-
-[[package]]
-name = "eui-score-server"
-version = "0.12.2"
-dependencies = [
- "eui-math",
- "eui-score",
- "serde_json",
-]
-
-[[package]]
-name = "eui-score-web"
-version = "0.12.2"
-dependencies = [
- "eui-score",
- "wasm-bindgen",
 ]
 
 [[package]]

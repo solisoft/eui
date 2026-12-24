@@ -52,12 +52,10 @@ allow = [
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.8
-# Only the workspace score and math crates declare the AGPL.
+# Only the extracted score and math crates (`solisoft/eui-score`) declare the AGPL.
 exceptions = [
     { crate = "eui-math", allow = ["AGPL-3.0-or-later"] },
     { crate = "eui-score", allow = ["AGPL-3.0-or-later"] },
-    { crate = "eui-score-web", allow = ["AGPL-3.0-or-later"] },
-    { crate = "eui-score-server", allow = ["AGPL-3.0-or-later"] },
 ]
 
 [bans]
@@ -68,3 +66,4 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = ["https://github.com/solisoft/eui-score"]

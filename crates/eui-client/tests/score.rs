@@ -20,8 +20,8 @@ const A_PAGE_H: u32 = 8;
 const A_PAGE_I: u32 = 9;
 
 const W: f32 = 600.0;
-const FRERE: &str = include_str!("../../eui-score/tests/corpus/frere_jacques.ly");
-const BEETHOVEN: &str = include_str!("../../eui-score/tests/corpus/beethoven24.ly");
+const FRERE: &str = include_str!("fixtures/frere_jacques.ly");
+const BEETHOVEN: &str = include_str!("fixtures/beethoven24.ly");
 
 /// `src` as the wire carries it: one string, or chunks of at most 4 KiB
 /// read as their concatenation (03 §1.4, 02 §4.4).

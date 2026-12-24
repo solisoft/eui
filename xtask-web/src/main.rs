@@ -165,18 +165,29 @@ fn main() {
     }
 }
 
-/// `<eui-score>`: `crates/eui-score-web` as a module, the element that loads
-/// it, and the version the page puts on the element's URL, into
-/// `www/public/eui-score/` — the engraver alone, with no session to open.
+/// `<eui-score>`: `eui-score-web` (from the `eui-score` repo) as a module,
+/// the element that loads it, and the version the page puts on the element's
+/// URL, into `www/public/eui-score/` — the engraver alone, with no session to open.
 fn score(cargo: &str) {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/web");
-    let status = std::process::Command::new(cargo).args(["build", "--release", "--target", TARGET, "-p", "eui-score-web"]).env("CARGO_TARGET_DIR", &dir).status().expect("cargo runs");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let score_repo = std::env::var_os("EUI_SCORE_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| root.join("../eui-score"));
+    let manifest = score_repo.join("Cargo.toml");
+    if !manifest.is_file() {
+        eprintln!("web: cannot find eui-score workspace at {} (set EUI_SCORE_DIR or clone solisoft/eui-score beside eui)", manifest.display());
+        std::process::exit(1);
+    }
+    let dir = root.join("target/web");
+    let status = std::process::Command::new(cargo)
+        .args(["build", "--release", "--target", TARGET, "-p", "eui-score-web", "--manifest-path"])
+        .arg(&manifest)
+        .env("CARGO_TARGET_DIR", &dir)
+        .status()
+        .expect("cargo runs");
     if !status.success() {
         eprintln!("web: FAILED at cargo build of eui-score-web");
         std::process::exit(1);
     }
     let module = dir.join(TARGET).join("release/eui_score_web.wasm");
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let out = root.join("www/public/eui-score");
     let status = std::process::Command::new("wasm-bindgen").args(["--target", "web", "--no-typescript", "--out-dir"]).arg(&out).arg(&module).status().expect("wasm-bindgen runs");
     if !status.success() {

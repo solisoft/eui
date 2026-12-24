@@ -97,8 +97,17 @@ jobs:
       - name: Build the browser client
         run: cargo run -p xtask-web
 
-      # `<eui-score>`, the engraver alone, read only (crates/eui-score-web).
+      # `<eui-score>`, the engraver alone, read only (solisoft/eui-score).
+      - name: Checkout eui-score
+        uses: actions/checkout@v4
+        with:
+          repository: solisoft/eui-score
+          ref: 5ba573d532b1b5d2e7e309ea40f662fbd3504db1
+          path: .eui-score
+
       - name: Build the score element
+        env:
+          EUI_SCORE_DIR: ${{ github.workspace }}/.eui-score
         run: cargo run -p xtask-web -- score
 
       # The site serves the documentation and the specification, and the
@@ -220,7 +229,16 @@ jobs:
           done
           ls -l www/public/eui/
 
+      - name: Checkout eui-score
+        uses: actions/checkout@v4
+        with:
+          repository: solisoft/eui-score
+          ref: 5ba573d532b1b5d2e7e309ea40f662fbd3504db1
+          path: .eui-score
+
       - name: Build the score element
+        env:
+          EUI_SCORE_DIR: ${{ github.workspace }}/.eui-score
         run: |
           set -euo pipefail
           cargo run -p xtask-web -- score

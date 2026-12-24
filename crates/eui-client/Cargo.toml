@@ -26,10 +26,10 @@ eui-shader = { path = "../eui-shader", version = "0.12.2" }
 eui-vm = { path = "../eui-vm", version = "0.12.2" }
 eui-audio = { path = "../eui-audio", version = "0.12.2" }
 eui-video = { path = "../eui-video", version = "0.12.2" }
-# The engraver a `score` is laid out with (spec 03 §1.4): the catalogue's
-# `score()`, ported, so the client and a server that falls back draw alike.
-eui-score = { path = "../eui-score", version = "0.12.2" }
-eui-math = { path = "../eui-math", version = "0.12.2" }
+# The engraver a `score` is laid out with (spec 03 §1.4): moved to the
+# `solisoft/eui-score` repository (AGPL-3.0-or-later, separate from EUI's MIT).
+eui-score = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1" }
+eui-math = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1" }
 winit = "0.30"
 wgpu = "30"
 # Reinterpreting a validated mesh as bytes across the worker pipe, and back.
