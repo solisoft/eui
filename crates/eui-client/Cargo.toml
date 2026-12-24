@@ -28,8 +28,10 @@ eui-audio = { path = "../eui-audio", version = "0.12.2" }
 eui-video = { path = "../eui-video", version = "0.12.2" }
 # The engraver a `score` is laid out with (spec 03 §1.4): moved to the
 # `solisoft/eui-score` repository (AGPL-3.0-or-later, separate from EUI's MIT).
-eui-score = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1" }
-eui-math = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1" }
+# Both are optional features (`score`, `math`) so `eui-client` can be built
+# pure MIT without them (`--no-default-features` or omitting those features).
+eui-score = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1", optional = true }
+eui-math = { git = "https://github.com/solisoft/eui-score", rev = "5ba573d532b1b5d2e7e309ea40f662fbd3504db1", optional = true }
 winit = "0.30"
 wgpu = "30"
 # Reinterpreting a validated mesh as bytes across the worker pipe, and back.
@@ -146,7 +148,7 @@ winit = { version = "0.30", features = ["android-native-activity"] }
 android-activity = "0.6"
 
 [features]
-default = ["a11y", "clipboard", "files", "jpeg", "webp"]
+default = ["a11y", "clipboard", "files", "jpeg", "webp", "score", "math"]
 a11y = ["dep:accesskit", "dep:accesskit_winit"]
 clipboard = ["dep:arboard"]
 # The two other pictures the web has. PNG is always decoded; these are
@@ -154,6 +156,18 @@ clipboard = ["dep:arboard"]
 jpeg = ["dep:zune-jpeg"]
 webp = ["dep:image-webp"]
 files = ["dep:rfd"]
+# AGPL-3.0-or-later engravers from `solisoft/eui-score`. Disabling both yields
+# a pure MIT client build (score and math nodes then render empty).
+score = ["dep:eui-score"]
+math = ["dep:eui-math"]
+
+[[test]]
+name = "score"
+required-features = ["score"]
+
+[[test]]
+name = "math"
+required-features = ["math"]
 
 [dev-dependencies]
 eui-render = { path = "../eui-render", version = "0.12.2" }

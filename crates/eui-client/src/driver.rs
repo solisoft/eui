@@ -364,6 +364,7 @@ impl std::fmt::Display for Close {
 #[derive(Debug)]
 struct ScoreEdits {
     /// Each item touched, and its heads as they were at the last report.
+    #[cfg_attr(not(feature = "score"), allow(dead_code))]
     base: std::collections::BTreeMap<usize, Vec<(i64, i64)>>,
     /// The source as the client last wrote it: what a server's `src` is
     /// compared with to tell that it has replaced it.
@@ -372,6 +373,7 @@ struct ScoreEdits {
 
 /// A hold on a score's selected note (03 §1.4): what was pressed, and where
 /// the hand has gone since the last frame.
+#[cfg(feature = "score")]
 #[derive(Debug, Clone)]
 struct ScoreDrag {
     /// The score.
@@ -391,6 +393,13 @@ struct ScoreDrag {
     head: usize,
 }
 
+#[cfg(not(feature = "score"))]
+#[derive(Debug, Clone)]
+struct ScoreDrag {
+    #[allow(dead_code)]
+    at: Option<(f32, f32)>,
+}
+
 /// Notes a score played on an `audio` node in place of the server's.
 #[derive(Debug)]
 struct LocalNotes {
@@ -405,6 +414,7 @@ struct LocalNotes {
 
 /// How long a score's edits stand still before they are reported, when it
 /// does not say (03 §1.4 `edit_after`).
+#[cfg_attr(not(feature = "score"), allow(dead_code))]
 const EDIT_AFTER: Duration = Duration::from_millis(2000);
 
 #[derive(Debug, Default)]
@@ -1468,6 +1478,7 @@ pub struct Driver {
     local_notes: HashMap<u32, LocalNotes>,
     /// The `notes_seq` the last of those was given: counted down from -1,
     /// so it is never one a server sent.
+    #[cfg_attr(not(feature = "score"), allow(dead_code))]
     local_seq: i64,
     /// Spec 06 §2: the size last reported by each node that asked for
     /// `resize`, by node id, so a size is reported once and a node that only
@@ -9488,6 +9499,7 @@ impl Driver {
     /// The score the arrows move: the one with focus, or the first that
     /// edits under the node with focus — the one a press on the score
     /// focused (03 §3).
+    #[cfg(feature = "score")]
     fn focused_score(&self) -> Option<(NodeIx, usize)> {
         let f = self.focused?;
         if let Some(found) = self.editing_score(f) {
@@ -9507,6 +9519,7 @@ impl Driver {
 
     /// The source of `s` and its note `item`, when that note can be moved
     /// here: not a rest, and not in a source the client may not edit.
+    #[cfg(feature = "score")]
     fn score_note(&self, s: NodeIx, item: usize) -> Option<(String, eui_score::edit::Item)> {
         let src = self.session.score_props(s)?.src.into_owned();
         let it = eui_score::edit::item(&src, item).ok()??;
@@ -9516,6 +9529,7 @@ impl Driver {
     /// Where in the music of `s` the point `(x, y)` is (06 §1.5).
     /// Where in the music of `s` the point `(x, y)` is (06 §1.5), and half
     /// a staff space in px as it is drawn.
+    #[cfg(feature = "score")]
     fn score_pick_at(&mut self, s: NodeIx, x: f32, y: f32) -> Option<(crate::score::Pick, f32)> {
         let (bx, by, width) = self.score_box(s)?;
         let props = self.session.score_props(s)?;
@@ -9529,6 +9543,7 @@ impl Driver {
     /// A press that the score takes for itself: on its selected note, near
     /// enough to be on it. The head goes to the line under the hand at once,
     /// and the moves that follow are the client's.
+    #[cfg(feature = "score")]
     fn score_press(&mut self, ix: NodeIx, x: f32, y: f32) -> Option<Vec<Frame>> {
         let (s, selected) = self.editing_score(ix)?;
         let (p, half) = self.score_pick_at(s, x, y)?;
@@ -9551,6 +9566,7 @@ impl Driver {
     /// Which head of a chord a press on a score chose, kept for the arrows
     /// (03 §1.4) — a press the server answers by selecting the note too, or
     /// the arrows would move the top head of a chord the hand pointed into.
+    #[cfg(feature = "score")]
     fn score_remember_press(&mut self, ix: NodeIx, x: f32, y: f32) {
         let Some(s) = self.ancestor_where(ix, |k| matches!(k, NodeKind::Score)) else {
             return;
@@ -9582,6 +9598,7 @@ impl Driver {
 
     /// The hand's last place under a score drag, applied once a frame: the
     /// held head moves by the lines and spaces travelled since the press.
+    #[cfg(feature = "score")]
     fn apply_score_drag(&mut self) {
         let Some(drag) = self.pointer.score_drag.as_mut() else {
             return;
@@ -9622,6 +9639,7 @@ impl Driver {
     /// `ArrowUp` and `ArrowDown` on a score that edits (03 §1.4): consumed,
     /// down and up alike, whenever there is a note to move. `None` leaves
     /// the key to be reported as before.
+    #[cfg(feature = "score")]
     fn score_key(&mut self, key: &str, modifiers: u32, down: bool) -> Option<Vec<Frame>> {
         let by = match key {
             "ArrowUp" => 1,
@@ -9660,6 +9678,7 @@ impl Driver {
 
     /// Write `heads` into the source of `s`, draw it, sound it, and owe the
     /// server a report.
+    #[cfg(feature = "score")]
     fn score_put(&mut self, s: NodeIx, it: &eui_score::edit::Item, src: &str, heads: Vec<(i64, i64)>) {
         if heads == it.heads {
             return;
@@ -9694,6 +9713,7 @@ impl Driver {
     /// source would put it higher — less ink above it than before — it is
     /// drawn that much lower; when the ink needs more room, it goes down.
     /// The score never jumps up under the hand.
+    #[cfg(feature = "score")]
     fn score_keep_place(&mut self, s: NodeIx, item: usize, new: &str) {
         let Some((_, _, width)) = self.score_box(s) else {
             return;
@@ -9716,6 +9736,7 @@ impl Driver {
 
     /// Sound an edited note on the `audio` node `voice` names (03 §1.4):
     /// a program change, then each head for 450 ms.
+    #[cfg(feature = "score")]
     fn score_blip(&mut self, s: NodeIx, heads: &[(i64, i64)]) {
         let Some(Value::List(voice)) = self.named_prop(s, "voice") else {
             return;
@@ -9752,6 +9773,7 @@ impl Driver {
 
     /// One score's edits as `score_edit` entries: each head whose pitch is
     /// not what it was at the last report.
+    #[cfg(feature = "score")]
     fn score_edit_entries(e: &ScoreEdits) -> Vec<Value> {
         let mut out = Vec::new();
         for (item, base) in &e.base {
@@ -9766,6 +9788,27 @@ impl Driver {
             }
         }
         out
+    }
+
+    #[cfg(not(feature = "score"))]
+    fn score_press(&mut self, _ix: NodeIx, _x: f32, _y: f32) -> Option<Vec<Frame>> {
+        None
+    }
+
+    #[cfg(not(feature = "score"))]
+    fn score_remember_press(&mut self, _ix: NodeIx, _x: f32, _y: f32) {}
+
+    #[cfg(not(feature = "score"))]
+    fn apply_score_drag(&mut self) {}
+
+    #[cfg(not(feature = "score"))]
+    fn score_key(&mut self, _key: &str, _modifiers: u32, _down: bool) -> Option<Vec<Frame>> {
+        None
+    }
+
+    #[cfg(not(feature = "score"))]
+    fn score_edit_entries(_e: &ScoreEdits) -> Vec<Value> {
+        Vec::new()
     }
 
     /// Report every score's edits now (06 §2).
