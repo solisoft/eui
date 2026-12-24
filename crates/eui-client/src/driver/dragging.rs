@@ -147,7 +147,7 @@ impl Driver {
         let Some(mut d) = self.pointer.drag.filter(|d| !d.grabbed) else {
             return Vec::new();
         };
-        let Some(src) = self.session.lookup_key(d.source) else {
+        let Some(src) = self.session.lookup_key_in(d.source_owner, d.source) else {
             self.pointer.drag = None;
             return Vec::new();
         };
@@ -176,7 +176,7 @@ impl Driver {
         // The source may have been rebuilt under a new id by a cross-container
         // move; the key finds it either way. Gone entirely means the server
         // has moved on, and the gesture with it.
-        let Some(src) = self.session.lookup_key(d.source) else {
+        let Some(src) = self.session.lookup_key_in(d.source_owner, d.source) else {
             trace(|| "drag: the source left the tree".to_owned());
             return self.finish_drag(true);
         };
@@ -187,11 +187,13 @@ impl Driver {
             return Vec::new();
         };
         let slot = self.slot_in(target, x, y);
-        let id = self.session.node(target).map(|n| n.id).unwrap_or(0);
-        if d.sent == Some((id, slot)) {
+        let target_node = self.session.node(target);
+        let target_owner = target_node.map_or(0, |n| n.owner);
+        let id = target_node.map_or(0, |n| n.id);
+        if d.sent == Some((target_owner, id, slot)) {
             return Vec::new();
         }
-        d.sent = Some((id, slot));
+        d.sent = Some((target_owner, id, slot));
         self.pointer.drag = Some(d);
         let (lx, ly) = self.local_point(target, EventKind::DragOver, x, y);
         let payload = Value::List(vec![Value::Float(f64::from(lx)), Value::Float(f64::from(ly)), Value::Int(slot)]);
@@ -238,14 +240,14 @@ impl Driver {
             None => Vec::new(),
         };
         let (x, y) = (self.pointer.x, self.pointer.y);
-        let src = self.session.lookup_key(d.source);
+        let src = self.session.lookup_key_in(d.source_owner, d.source);
         // Who hears it. A drop goes to whatever is under the hand; a cancel
         // goes to the source, and when the source is what went missing, to the
         // container last reported over — that one is still there, and it is
         // the node that would have received the drop. If neither is left there
         // is nobody to tell and nothing worth saying: the server removed the
         // row itself, so it already knows.
-        let last = d.sent.and_then(|(id, _)| self.session.lookup(id));
+        let last = d.sent.and_then(|(owner, id, _)| self.session.lookup_in(owner, id));
         let under = src.and_then(|s| self.layout.hit_skipping(&self.session, x, y, Some(s)).and_then(|ix| self.drop_target(ix, s)));
         let target = if cancelled { src.or(last) } else { under.or(src) };
         let Some(target) = target else {
@@ -254,7 +256,7 @@ impl Driver {
         // Where it lands is where the last `drag_over` said it would. That is
         // the same answer as asking the pointer again for a drag the hand
         // made, and the only answer there is for one the keyboard made.
-        let reported = d.sent.filter(|(id, _)| self.session.node(target).map(|n| n.id) == Some(*id)).map(|(_, s)| s);
+        let reported = d.sent.filter(|(owner, id, _)| self.session.node(target).map(|n| (n.owner, n.id)) == Some((*owner, *id))).map(|(_, _, s)| s);
         let slot = if cancelled { -1 } else { reported.unwrap_or_else(|| self.slot_in(target, x, y)) };
         let (lx, ly) = self.local_point(target, EventKind::Drop, x, y);
         let payload = Value::List(vec![Value::Float(f64::from(lx)), Value::Float(f64::from(ly)), Value::Int(slot)]);
@@ -298,7 +300,8 @@ impl Driver {
         }
         if key == " " && self.session.node(focused).is_some_and(|n| n.handler(EventKind::Click).is_none()) {
             let at = self.layout.rect(focused).unwrap_or_default();
-            self.pointer.drag = Some(Drag { source: key_atom, from: (at.x, at.y), grabbed: false, sent: None });
+            let source_owner = self.session.node(src).map_or(0, |n| n.owner);
+            self.pointer.drag = Some(Drag { source_owner, source: key_atom, from: (at.x, at.y), grabbed: false, sent: None });
             return Some(self.begin_drag());
         }
         let _ = modifiers;
@@ -314,7 +317,8 @@ impl Driver {
             return Vec::new();
         };
         let at = self.layout.rect(src).unwrap_or_default();
-        self.pointer.drag = Some(Drag { source: key_atom, from: (at.x, at.y), grabbed: false, sent: None });
+        let source_owner = self.session.node(src).map_or(0, |n| n.owner);
+        self.pointer.drag = Some(Drag { source_owner, source: key_atom, from: (at.x, at.y), grabbed: false, sent: None });
         let mut out = self.begin_drag();
         out.extend(self.move_grabbed(step));
         out.extend(self.finish_drag(false));
@@ -328,7 +332,7 @@ impl Driver {
         let Some(mut d) = self.pointer.drag.filter(|d| d.grabbed) else {
             return Vec::new();
         };
-        let Some(src) = self.session.lookup_key(d.source) else {
+        let Some(src) = self.session.lookup_key_in(d.source_owner, d.source) else {
             return self.finish_drag(true);
         };
         let Some(parent) = self.session.node(src).map(|n| n.parent).filter(|p| p.is_some()) else {
@@ -340,16 +344,18 @@ impl Driver {
         let at = self.layout.rect(src).unwrap_or_default();
         let here = self.slot_in(target, at.x + at.w / 2.0, at.y + at.h / 2.0);
         let want = match d.sent {
-            Some((_, last)) => last.saturating_add(step),
+            Some((_, _, last)) => last.saturating_add(step),
             None => here.saturating_add(step),
         };
         let last = self.session.node(target).map_or(0, |n| n.children.len() as i64).saturating_sub(1).max(0);
         let slot = want.clamp(0, last);
-        let id = self.session.node(target).map(|n| n.id).unwrap_or(0);
-        if d.sent == Some((id, slot)) {
+        let target_node = self.session.node(target);
+        let target_owner = target_node.map_or(0, |n| n.owner);
+        let id = target_node.map_or(0, |n| n.id);
+        if d.sent == Some((target_owner, id, slot)) {
             return Vec::new();
         }
-        d.sent = Some((id, slot));
+        d.sent = Some((target_owner, id, slot));
         self.pointer.drag = Some(d);
         let payload = Value::List(vec![Value::Float(0.0), Value::Float(0.0), Value::Int(slot)]);
         self.emit(target, EventKind::DragOver, payload)
@@ -662,11 +668,13 @@ impl Driver {
     /// Verify (once) and run a chunk against the session. Returns the atoms
     /// the chunk asked to emit, in order.
     pub(in crate::driver) fn run_local(&mut self, chunk_id: u32, provisional: bool, here: NodeIx) -> Result<Vec<u32>, String> {
-        let verified = match self.chunks.get(&chunk_id) {
+        let owner = self.session.node(here).map_or(0, |n| n.owner);
+        let cache_key = (owner, chunk_id);
+        let verified = match self.chunks.get(&cache_key) {
             Some(Some(c)) => Arc::clone(c),
             Some(None) => return Err("chunk failed verification earlier".into()),
             None => {
-                let result = match self.session.chunk(chunk_id) {
+                let result = match self.session.chunk_in(owner, chunk_id) {
                     Some(Chunk::Bytes(bytes)) => eui_vm::Chunk::verify(bytes).map_err(|e| e.to_string()),
                     Some(Chunk::Hash(h)) => match self.assets.raw(h) {
                         Some(bytes) => eui_vm::Chunk::verify(&bytes).map_err(|e| e.to_string()),
@@ -682,12 +690,12 @@ impl Driver {
                 match result {
                     Ok(c) => {
                         let c = Arc::new(c);
-                        self.chunks.insert(chunk_id, Some(Arc::clone(&c)));
+                        self.chunks.insert(cache_key, Some(Arc::clone(&c)));
                         c
                     }
                     Err(e) => {
                         if e != "chunk not fetched yet" {
-                            self.chunks.insert(chunk_id, None);
+                            self.chunks.insert(cache_key, None);
                         }
                         return Err(e);
                     }
@@ -1630,7 +1638,14 @@ impl Driver {
         // nothing — an arming press that turns out to be a click must be
         // indistinguishable from one that never armed. A handle skips the
         // slop and grabs here.
-        self.pointer.drag = (!on_track).then(|| self.drag_source(ix).map(|(_, key)| Drag { source: key, from: (self.pointer.x, self.pointer.y), grabbed: false, sent: None })).flatten();
+        self.pointer.drag = (!on_track)
+            .then(|| {
+                self.drag_source(ix).map(|(src, key)| {
+                    let source_owner = self.session.node(src).map_or(0, |n| n.owner);
+                    Drag { source_owner, source: key, from: (self.pointer.x, self.pointer.y), grabbed: false, sent: None }
+                })
+            })
+            .flatten();
         trace(|| format!("press on node {:?}, moves go to {:?}", self.session.node(ix).map(|n| n.id), self.target(ix, EventKind::PointerMove).and_then(|(t, _)| self.session.node(t)).map(|n| n.id)));
         // A new drag starts owing nothing, whatever the last one left.
         self.pointer.move_in_flight = None;

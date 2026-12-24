@@ -38,6 +38,15 @@ release. A wire change lands here first, is released, and then the pin moves.
   compare layout and focus across frames and generate Rust assertions.
   Open `tools/devtools/index.html` for a sample. Recording is opt-in.
 
+### Fixed
+
+- Scope `Arena::by_key`, island atom/chunk lookups, drag targets, and local
+  handler caching by owner so island nodes cannot collide with page nodes or
+  run the wrong bytecode chunk (spec 01 §2.7).
+- Send a client-initiated `Ping` after 30 s of outbound silence on the native
+  WebSocket transport (spec 01 §5), and answer `Ping` frames received on open
+  island sockets with `Pong` instead of dropping them.
+
 ## [0.12.2] - 2026-12-12
 
 ### Fixed

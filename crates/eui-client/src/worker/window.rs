@@ -650,6 +650,9 @@ impl Backend {
                         d.island_ended(owner);
                     }
                 }
+                Ok(Frame::Ping(n)) => {
+                    d.island_send(owner, Frame::Pong(n));
+                }
                 Ok(_) => {}
                 Err(e) => {
                     eprintln!("eui: island {owner}: bad frame: {e:?}");

@@ -594,9 +594,9 @@ pub fn connect(url: &str, first: Vec<u8>, cookie: Option<String>, host_loopback:
                     notify();
                     return;
                 }
-                // Outgoing: wait on the channel. This task sleeps until
-                // there is something to send and costs nothing until then,
-                // which is what an idle session should cost.
+                // Outgoing: wait on the channel or the 30 s keepalive
+                // deadline (01 §5). No polling loop: the task sleeps until
+                // there is a frame to send or 30 s of outbound silence pass.
                 //
                 // It used to ask the channel whether it had anything and
                 // sleep 2 ms when it had not. That is five hundred wake-ups
@@ -605,25 +605,45 @@ pub fn connect(url: &str, first: Vec<u8>, cookie: Option<String>, host_loopback:
                 // idle client, 0.5 % of a core on Linux and far worse on a
                 // platform with coarser timers. An idle window should be
                 // asleep, not nearly asleep.
+                // 01 §5: send a `Ping` after 30 s of outbound silence.
+                const IDLE_PING: std::time::Duration = std::time::Duration::from_secs(30);
                 let wake_writer = notify.clone();
                 let sender = tokio::spawn(async move {
-                    while let Some(bytes) = out_rx.recv().await {
-                        let n = bytes.len();
-                        if sink.send(Message::Binary(bytes)).await.is_err() {
-                            return;
-                        }
-                        // Written: out of the backlog, and a producer held
-                        // back for it asked again once it falls under the
-                        // low mark. Only on the crossing, so an ordinary
-                        // session's events wake nobody.
-                        let before = written.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
-                        if before >= BACKLOG_LOW && before.saturating_sub(n) < BACKLOG_LOW {
-                            wake_writer();
+                    let mut ping_seq: u64 = 0;
+                    let mut deadline = tokio::time::Instant::now() + IDLE_PING;
+                    loop {
+                        tokio::select! {
+                            maybe_bytes = out_rx.recv() => {
+                                let Some(bytes) = maybe_bytes else {
+                                    // Every sender is gone: the session is over, and the
+                                    // server is told rather than left to notice.
+                                    let _ = sink.send(Message::Close(None)).await;
+                                    return;
+                                };
+                                let n = bytes.len();
+                                if sink.send(Message::Binary(bytes)).await.is_err() {
+                                    return;
+                                }
+                                deadline = tokio::time::Instant::now() + IDLE_PING;
+                                // Written: out of the backlog, and a producer held
+                                // back for it asked again once it falls under the
+                                // low mark. Only on the crossing, so an ordinary
+                                // session's events wake nobody.
+                                let before = written.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
+                                if before >= BACKLOG_LOW && before.saturating_sub(n) < BACKLOG_LOW {
+                                    wake_writer();
+                                }
+                            }
+                            () = tokio::time::sleep_until(deadline) => {
+                                ping_seq = ping_seq.wrapping_add(1);
+                                let ping = eui_proto::Frame::Ping(ping_seq.to_be_bytes()).encode();
+                                if sink.send(Message::Binary(ping)).await.is_err() {
+                                    return;
+                                }
+                                deadline = tokio::time::Instant::now() + IDLE_PING;
+                            }
                         }
                     }
-                    // Every sender is gone: the session is over, and the
-                    // server is told rather than left to notice.
-                    let _ = sink.send(Message::Close(None)).await;
                 });
                 while let Some(msg) = stream.next().await {
                     let event = match msg {

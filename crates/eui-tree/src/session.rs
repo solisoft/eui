@@ -291,10 +291,19 @@ impl Session {
         self.arena.lookup(owner, id)
     }
 
-    /// The first live node whose key is the atom `key`. This is how a local
-    /// handler names its target without depending on one render's ids.
+    /// The first live page node whose key is the atom `key`. This is how a
+    /// local handler names its target without depending on one render's ids.
+    ///
+    /// An island's keys live in its own space (`owner != 0`); see
+    /// [`Session::lookup_key_in`].
     pub fn lookup_key(&self, key: u32) -> Option<NodeIx> {
-        self.arena.lookup_key(key)
+        self.arena.lookup_key(0, key)
+    }
+
+    /// The live node whose key is the atom `key` in `owner`'s space — `0` for
+    /// the page, and an island's index for one of its nodes.
+    pub fn lookup_key_in(&self, owner: u16, key: u32) -> Option<NodeIx> {
+        self.arena.lookup_key(owner, key)
     }
 
     /// The children of `ix`, in order.
@@ -337,15 +346,25 @@ impl Session {
         self.arena.get(ix)?.handler(event)
     }
 
-    /// An atom's value.
+    /// An atom's value in the page's table.
     pub fn atom(&self, id: u32) -> Option<&str> {
-        self.tables.atoms.get(id).map(|a| &**a)
+        self.atom_in(0, id)
     }
 
-    /// The first atom defined with this exact value, if any. Used to find
-    /// well-known prop names such as `columns` and `item_height`.
+    /// An atom's value in `owner`'s table (`0` for the page, `1..` for an island).
+    pub fn atom_in(&self, owner: u16, id: u32) -> Option<&str> {
+        self.tables_of(owner).atoms.get(id).map(|a| &**a)
+    }
+
+    /// The first atom defined with this exact value in the page's table, if any.
+    /// Used to find well-known prop names such as `columns` and `item_height`.
     pub fn atom_id(&self, value: &str) -> Option<u32> {
-        self.tables.atom_ids.get(value).copied()
+        self.atom_id_in(0, value)
+    }
+
+    /// The first atom defined with this exact value in `owner`'s table, if any.
+    pub fn atom_id_in(&self, owner: u16, value: &str) -> Option<u32> {
+        self.tables_of(owner).atom_ids.get(value).copied()
     }
 
     /// The atom ids of the names the client reads per node, as far as the
@@ -543,9 +562,14 @@ impl Session {
         self.tables.gradients.len()
     }
 
-    /// A chunk, by hash or inline.
+    /// A chunk, by hash or inline, in the page's table.
     pub fn chunk(&self, id: u32) -> Option<&Chunk> {
-        self.tables.chunks.get(id)
+        self.chunk_in(0, id)
+    }
+
+    /// A chunk, by hash or inline, in `owner`'s table.
+    pub fn chunk_in(&self, owner: u16, id: u32) -> Option<&Chunk> {
+        self.tables_of(owner).chunks.get(id)
     }
 
     /// The faces bound to a font role, or `None` for one nothing bound.

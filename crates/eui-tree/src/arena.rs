@@ -147,7 +147,7 @@ pub(crate) struct Arena {
     /// node about to die, and the release then took the key away — so a live
     /// node carrying a key had no entry, and every drag between containers
     /// died in whichever direction put the insert first.
-    by_key: FastMap<u32, NodeIx>,
+    by_key: FastMap<(u16, u32), NodeIx>,
     live: u32,
 }
 
@@ -164,8 +164,8 @@ impl Arena {
         self.by_id.get(&(owner, id)).copied()
     }
 
-    pub(crate) fn lookup_key(&self, key: u32) -> Option<NodeIx> {
-        self.by_key.get(&key).copied()
+    pub(crate) fn lookup_key(&self, owner: u16, key: u32) -> Option<NodeIx> {
+        self.by_key.get(&(owner, key)).copied()
     }
 
     pub(crate) fn get(&self, ix: NodeIx) -> Option<&Node> {
@@ -208,7 +208,7 @@ impl Arena {
         };
         self.by_id.insert((owner, id), ix);
         if key != 0 {
-            self.by_key.insert(key, ix);
+            self.by_key.insert((owner, key), ix);
         }
         self.live = self.live.saturating_add(1);
         Ok(ix)
@@ -227,8 +227,8 @@ impl Arena {
             }
             stack.append(&mut node.children);
             self.by_id.remove(&(node.owner, node.id));
-            if node.key != 0 && self.by_key.get(&node.key) == Some(&cur) {
-                self.by_key.remove(&node.key);
+            if node.key != 0 && self.by_key.get(&(node.owner, node.key)) == Some(&cur) {
+                self.by_key.remove(&(node.owner, node.key));
             }
             node.id = 0;
             node.text = None;

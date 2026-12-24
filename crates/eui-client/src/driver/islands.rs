@@ -136,6 +136,14 @@ impl Driver {
         out
     }
 
+    /// Queue a frame on an open island's socket (such as a `Pong` reply to
+    /// an island's `Ping`). Dropped silently if the island is not live.
+    pub fn island_send(&mut self, owner: u16, frame: Frame) {
+        if self.islands.iter().any(|i| i.owner == owner && i.live) {
+            self.island_out.push((owner, frame));
+        }
+    }
+
     /// An island's session ended, or could not be opened.
     ///
     /// 01 §2.7: it **leaves the page alone**. The node keeps the children it

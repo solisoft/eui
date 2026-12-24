@@ -620,7 +620,9 @@ live id with `Redefined`. An island naming a node of the page reaches
 nothing, because the id index is keyed by owner and there is no such node in
 its space: §2.7's "no id it sends can name a node it did not create",
 enforced by the shape of the map rather than by a check that could be
-forgotten. An island's `Mount` replaces that island's content and leaves the
+forgotten. Node keys are scoped the same way: `keys_are_scoped_to_their_owner`
+gives the page and an island the same key name under different atom IDs and
+verifies that replacing the island's root leaves the page's key entry intact. An island's `Mount` replaces that island's content and leaves the
 page's root, the page's nodes and every other island alone; the node's own
 children show until it speaks. A ninth island opens nothing, and a batch for
 an owner nobody handed out is refused rather than resolved against the page's

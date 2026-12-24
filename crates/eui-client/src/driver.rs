@@ -542,6 +542,8 @@ enum Claim {
 /// it for free. 03 §3.4 requires a draggable node to carry one.
 #[derive(Debug, Clone, Copy)]
 struct Drag {
+    /// The owner space (`0` for the page, or an island index) of the node in the hand.
+    source_owner: u16,
     /// The key atom of the node in the hand.
     source: u32,
     /// Where the press landed, for the slop.
@@ -550,9 +552,10 @@ struct Drag {
     /// straight there. Before this nothing has been emitted and the gesture
     /// is still a click if it ends here.
     grabbed: bool,
-    /// The target and slot last reported, so a drag that crosses no boundary
-    /// says nothing (06 §2).
-    sent: Option<(u32, i64)>,
+    /// The owner, target id and slot last reported, so a drag that crosses no
+    /// boundary says nothing (06 §2) and an island target never resolves in
+    /// the page's id space (01 §2.7).
+    sent: Option<(u16, u32, i64)>,
 }
 
 /// How far a finger may wander from where it landed and still be a press
@@ -1392,7 +1395,7 @@ pub struct Driver {
     /// handler runs on every hover: cloning the chunk out of the map for
     /// each run copied its code and constants every time the pointer
     /// crossed a node.
-    chunks: HashMap<u32, Option<Arc<eui_vm::Chunk>>>,
+    chunks: HashMap<(u16, u32), Option<Arc<eui_vm::Chunk>>>,
     /// Effects of local-then-server handlers awaiting the server's answer.
     provisional: Vec<Undo>,
     /// Where in `provisional` the running drag's own `drag_start` began, so

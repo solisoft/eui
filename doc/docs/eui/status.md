@@ -73,10 +73,9 @@ across those six SDKs and `../lang`.
   exist on Android, iOS, or the web (`panic = "abort"` runs inside the app).
 - **Pipe transport (01 §7):** spoken by the client and Ruby server; not yet
   in Python, PHP, Node, Go, Rust, or Soli.
-- **`Arena::by_key`:** still keyed by bare atom instead of `(owner, key)`,
-  unlike the paired-motion box map.
 - **Manifest `pin` field (01 §2.1):** not yet encoded on the wire or enforced.
-- **Client-initiated `Ping` (01 §7):** client replies to `Ping` but never starts one.
+- **Client-initiated `Ping` on web (01 §5):** implemented in the native
+  WebSocket transport; not yet in `transport_web.rs`.
 - **Server-to-client `Blob` (01 §6):** client half is built; `lang` and the six
   SDKs do not emit it.
 - **Non-input text selection & copy:** only `input` and `textarea` support

@@ -587,11 +587,13 @@ redraw unless a frame, an input event, or a window event asked it to. The
 zero-wakeup idle budget in [`10-budgets.md`](10-budgets.md) is a property of
 this rule.
 
-The one exception is a timer the application asked for in the tree: a node
-carrying a `wake` prop and a `wake` handler ([`06-events.md`](06-events.md)
-§1.1) is woken on its period, within the bounds that section sets. It is not a
-poll the client invented; it is the only way a view can watch something the
-client cannot see, and it stops with the prop.
+The two exceptions are the transport's own 30 s outbound-silence `Ping` timer
+above (no polling; one wake-up after 30 s with nothing sent) and a timer the
+application asked for in the tree: a node carrying a `wake` prop and a `wake`
+handler ([`06-events.md`](06-events.md) §1.1) is woken on its period, within
+the bounds that section sets. It is not a poll the client invented; it is the
+only way a view can watch something the client cannot see, and it stops with
+the prop.
 
 ## 6. Files
 

@@ -165,6 +165,9 @@ pub fn serve(input: &mut impl Read, output: &mut impl Write, sandbox: Result<Str
                                     d.island_ended(owner);
                                 }
                             }
+                            Ok(eui_proto::Frame::Ping(n)) => {
+                                d.island_send(owner, eui_proto::Frame::Pong(n));
+                            }
                             Ok(_) => {}
                             Err(e) => {
                                 eprintln!("eui: island {owner}: bad frame: {e:?}");

@@ -10,8 +10,9 @@ impl Driver {
 
     /// The prop `name` of `ix`, when the server has named it at all.
     pub(in crate::driver) fn named_prop(&self, ix: NodeIx, name: &str) -> Option<&Value> {
-        let atom = self.session.atom_id(name)?;
-        self.session.node(ix)?.prop(atom)
+        let node = self.session.node(ix)?;
+        let atom = self.session.atom_id_in(node.owner, name)?;
+        node.prop(atom)
     }
 
     /// The score at or above `ix` that edits its own pitches, and the item
@@ -278,12 +279,13 @@ impl Driver {
         let Some(Value::List(voice)) = self.named_prop(s, "voice") else {
             return;
         };
-        let (key, program) = match voice.as_slice() {
-            [Value::Str(k), Value::Int(p)] => (k.clone(), *p),
-            [Value::Atom(k), Value::Int(p)] => (self.session.atom(*k).unwrap_or_default().to_owned(), *p),
+        let owner = self.session.node(s).map_or(0, |n| n.owner);
+        let (key_atom, program) = match voice.as_slice() {
+            [Value::Str(k), Value::Int(p)] => (self.session.atom_id_in(owner, k), *p),
+            [Value::Atom(k), Value::Int(p)] => (Some(*k), *p),
             _ => return,
         };
-        let Some(audio) = self.session.atom_id(&key).and_then(|a| self.session.lookup_key(a)) else {
+        let Some(audio) = key_atom.and_then(|a| self.session.lookup_key_in(owner, a)) else {
             return;
         };
         let Some(node) = self.session.node(audio) else {

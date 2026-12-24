@@ -33,10 +33,6 @@ crates/
   eui-vm     local-handler bytecode: verifier and metered interpreter [built]
   eui-audio  the mixer and the device thread behind a `sound` node     [built]
   eui-video  frames for a `video` node: GIF and animated WebP          [built]
-  eui-math   LaTeX formulas rendered as canvas paths or SVG          [built]
-  eui-score  LilyPond input engraved into canvas paths, MIDI and PDF:
-             the catalogue's score() engraver, native for lang, and
-             protocol 11's chords, drums, tablature, voices, graces [built]
   eui-cursor where the pointer is during a drag, which no backend says [built]
   eui-wayland the drop half of 03 §3.2 and the keymap, which winit
               does not report and does not share                       [built]
@@ -49,7 +45,8 @@ crates/
               iOS bundle from its eui.toml, nothing compiled  [built; no device yet]
   eui-uikit   the one UIKit question winit does not answer         [untested]
   eui-web     where a page's client starts, on wasm32                 [built]
-  eui-score-web  <eui-score>: eui-score on wasm32 drawing SVG, read only [built]
+  (eui-score, eui-score-server, eui-score-web, eui-math live in
+   solisoft/eui-score as optional AGPL features `score`/`math`)
 examples/
   counter-server  the counter as a hand-written Rust server, on loopback
   demo-app        counter, todo, a 10 000-row table, a gallery, Atrium —
@@ -386,8 +383,12 @@ missing, changed and obsolete files without modifying either checkout.
 
 ## Licence
 
-The eui framework is under the MIT licence. The score engraver
-(`crates/eui-score`, `eui-score-web`, `eui-score-server`) is under the GNU AGPL
-3.0 or later, or a commercial licence; versions up to commit `b9959f5`
-remain MIT. The math engine (`crates/eui-math`) declares GNU AGPL 3.0
-or later. See `LICENSING.md`, and `CONTRIBUTING.md` before contributing.
+The eui framework is under the MIT licence. The extracted score engraver
+(`eui-score`, `eui-score-web`, `eui-score-server`) lives in
+[`solisoft/eui-score`](https://github.com/solisoft/eui-score) under the GNU
+AGPL 3.0 or later, or a commercial licence; engraver versions up to commit
+`b9959f5` remain MIT. The math engine (`eui-math`, in the same repository) is
+under the GNU AGPL 3.0 or later. Building `eui-client` with
+`--no-default-features` (omitting `score` and `math`) yields a pure MIT client
+with no AGPL dependencies. See `LICENSING.md`, and `CONTRIBUTING.md` before
+contributing.

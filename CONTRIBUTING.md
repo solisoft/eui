@@ -8,13 +8,13 @@ Thank you for your interest in eui.
   accepted under the MIT licence: by opening a pull request you state that you
   wrote it, or have the right to submit it, and that you license it under the
   MIT licence.
-- **The score engraver (`crates/eui-score`, `crates/eui-score-web`,
-  `crates/eui-score-server`).** These crates are offered under the AGPL 3.0 or
-  later **and** under a commercial licence (`LICENSING.md`). A contribution to
-  them can only be merged once you have signed the contributor licence
-  agreement (`CLA.md`), which lets Solisoft distribute your contribution under
-  both licences. Pull requests touching these crates without a signed CLA are
-  closed unmerged.
+- **The score engraver (`eui-score`, `eui-score-web`, `eui-score-server`, in
+  [`solisoft/eui-score`](https://github.com/solisoft/eui-score)).** These
+  crates are offered under the AGPL 3.0 or later **and** under a commercial
+  licence (`LICENSING.md`). A contribution to them can only be merged once
+  you have signed the contributor licence agreement (`CLA.md`), which lets
+  Solisoft distribute your contribution under both licences. Pull requests
+  touching these crates without a signed CLA are closed unmerged.
 
 ## Origin of the code
 

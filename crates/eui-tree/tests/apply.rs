@@ -672,6 +672,41 @@ fn an_island_cannot_reach_a_node_on_the_page() {
     assert_eq!(s.text_of(s.lookup(4).unwrap()), Some("the page"), "the page's text is untouched");
 }
 
+/// Keys are scoped to their owner just like ids: a page node and an island
+/// node may carry the same key atom without colliding, and tearing down the
+/// island leaves the page's key entry intact.
+#[test]
+fn keys_are_scoped_to_their_owner() {
+    let mut s = Session::new();
+    let mut page = Subtree::default();
+    page.nodes.push(FlatNode { kind: NodeKind::Box, id: 1, style: 0, key: 0, text: None, props: (0, 0), handlers: (0, 0), child_count: 2 });
+    page.nodes.push(FlatNode { kind: NodeKind::Box, id: 2, style: 0, key: 9, text: None, props: (0, 0), handlers: (0, 0), child_count: 0 });
+    page.nodes.push(FlatNode { kind: NodeKind::Box, id: 3, style: 0, key: 0, text: None, props: (0, 0), handlers: (0, 0), child_count: 0 });
+    s.apply(Batch { seq: 1, ops: vec![Op::DefAtom { id: 9, value: "shared".into() }, Op::Mount(page)] }).unwrap();
+    let page_keyed = s.lookup(2).unwrap();
+
+    let slot = s.lookup(3).unwrap();
+    let owner = s.open_island(slot).unwrap();
+    let mut island = Subtree::default();
+    island.nodes.push(FlatNode { kind: NodeKind::Box, id: 1, style: 0, key: 12, text: None, props: (0, 0), handlers: (0, 0), child_count: 0 });
+    s.apply_region(owner, &Batch { seq: 1, ops: vec![Op::DefAtom { id: 12, value: "shared".into() }, Op::Mount(island)] }).unwrap();
+    let island_keyed = s.lookup_in(owner, 1).unwrap();
+
+    assert_ne!(page_keyed, island_keyed);
+    assert_eq!(s.atom_id_in(0, "shared"), Some(9));
+    assert_eq!(s.atom_id_in(owner, "shared"), Some(12));
+    assert_eq!(s.atom_in(owner, 12), Some("shared"));
+    assert_eq!(s.lookup_key(9), Some(page_keyed), "the page keeps its own entry for key 9");
+    assert_eq!(s.lookup_key_in(0, 9), Some(page_keyed));
+    assert_eq!(s.lookup_key_in(owner, 12), Some(island_keyed), "the island keeps its own entry for key 12");
+    assert_eq!(s.lookup_key_in(owner, 9), None, "the page's atom id does not match in the island");
+
+    // Replacing the island's root releases the island's node with key 12, not the page's.
+    s.apply_region(owner, &Batch { seq: 2, ops: vec![Op::Mount(leaf(2))] }).unwrap();
+    assert_eq!(s.lookup_key_in(owner, 12), None, "the island's old keyed node is gone");
+    assert_eq!(s.lookup_key(9), Some(page_keyed), "the page's keyed node survived");
+}
+
 /// 01 §2.7: "an island's `Mount` replaces **that island's content and
 /// nothing else**". The page keeps its root, and so does every other island.
 #[test]

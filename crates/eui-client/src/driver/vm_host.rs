@@ -85,13 +85,17 @@ fn from_wire(v: &Value) -> eui_vm::Value {
 }
 
 impl SessionHost<'_> {
+    fn owner(&self) -> u16 {
+        self.here.and_then(|ix| self.session.node(ix)).map_or(0, |n| n.owner)
+    }
+
     /// The node a chunk named: by its key's atom, or — for atom `0` — the
     /// one the handler is on.
     fn named(&self, key: u32) -> Option<NodeIx> {
         if key == 0 {
             return self.here;
         }
-        self.session.lookup_key(key)
+        self.session.lookup_key_in(self.owner(), key)
     }
 }
 
@@ -120,7 +124,7 @@ impl eui_vm::Host for SessionHost<'_> {
         self.session.set_text_local(ix, text)
     }
     fn set_prop(&mut self, key: u32, atom: u32, value: eui_vm::Value) -> bool {
-        let Some(ix) = self.session.lookup_key(key) else {
+        let Some(ix) = self.session.lookup_key_in(self.owner(), key) else {
             return false;
         };
         self.touched = true;
