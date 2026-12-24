@@ -445,3 +445,23 @@ fn a_node_without_typing_still_has_tab_taken_from_under_it() {
     assert!(events(&out).is_empty(), "Tab is not reported to a node that did not declare typing");
     assert_ne!(d.focused(), first, "it moved on");
 }
+
+#[test]
+fn undo_redo_restores_unicode_selection_and_discards_the_old_branch() {
+    let mut d = driver(field_page(None));
+    in_the_field(&mut d);
+    let key = |d: &mut Driver, k: &str, m| {
+        d.input(Input::Key { key: k.into(), modifiers: m, down: true });
+    };
+    type_it(&mut d, "été");
+    key(&mut d, "a", 2);
+    type_it(&mut d, "ici");
+    key(&mut d, "z", 2);
+    assert_eq!(typed(&d), "été");
+    key(&mut d, "z", 9);
+    assert_eq!(typed(&d), "ici");
+    key(&mut d, "z", 2);
+    type_it(&mut d, "東京");
+    key(&mut d, "y", 2);
+    assert_eq!(typed(&d), "東京");
+}

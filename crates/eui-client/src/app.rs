@@ -483,6 +483,10 @@ struct IslandSocket {
 /// either read-only (the wgpu device) or lives in the window's process and
 /// is never named in a frame.
 struct Tab {
+    appearance: [u8; 4],
+    recent: Vec<crate::chrome::palette::Action>,
+    /// Main connection message bytes received and successfully queued for sending.
+    traffic: (u64, u64),
     /// The session URL, whole.
     url: String,
     /// Which tab this is, for as long as the process runs: an index shifts
@@ -616,6 +620,9 @@ enum Trail {
 /// several tabs share one of each: one surface, one accessibility adapter,
 /// one clipboard, one theme watcher, one pointer.
 struct Shell {
+    palette: Option<(Box<crate::chrome::palette::Palette>, eui_render::SessionTextures)>,
+    preview_width: u32,
+    split: Option<u64>,
     /// The Wayland data device, watched on its own thread, or `None`
     /// everywhere winit reports a drop by itself — X11, Windows, macOS,
     /// the phones — and on a compositor with no data device to watch.
@@ -652,6 +659,9 @@ struct Shell {
     /// `None` for a window opened on a URL: `eui <url>` is one application
     /// in one chromeless window, which is what an embedding host gets.
     chrome: Option<(crate::chrome::Chrome, eui_render::SessionTextures)>,
+    inspector: Option<(Box<crate::chrome::inspector::Inspector>, eui_render::SessionTextures)>,
+    inspector_button: Option<MouseButton>,
+    inspector_key: Option<winit::keyboard::PhysicalKey>,
     /// The device went away and every session has been told. Kept so the
     /// reason is reported once rather than on every frame that follows it.
     gpu_gone: bool,
@@ -1079,6 +1089,7 @@ impl Tab {
         eprintln!("eui {}: {how}", crate::BUILD);
         static TABS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let mut tab = Tab {
+            traffic: (0, 0),
             id: TABS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             trouble: None,
             title: name_from_url(&launch.url),
@@ -1121,6 +1132,8 @@ impl Tab {
             files: Files::default(),
             shown_link: None,
             installable: None,
+            appearance: [0; 4],
+            recent: Vec::new(),
             zoom: 1.0,
             history: Vec::new(),
             at: 0,
@@ -1671,11 +1684,13 @@ impl Tab {
         }
         let Some(conn) = &self.conn else { return };
         for f in frames {
+            let bytes = f.len() as u64;
             if !conn.send(f) {
                 eprintln!("eui: connection gone");
                 self.conn = None;
                 return;
             }
+            self.traffic.1 = self.traffic.1.saturating_add(bytes);
         }
     }
 
@@ -1712,6 +1727,7 @@ impl Tab {
             }
         }
         for f in frames {
+            self.traffic.0 = self.traffic.0.saturating_add(f.len() as u64);
             let out = self.backend.frame(f);
             self.send(out);
         }
@@ -1914,7 +1930,62 @@ fn window_icon() -> Option<winit::window::Icon> {
     winit::window::Icon::from_rgba(image.rgba, image.width, image.height).ok()
 }
 
+fn inspector_shortcut(name: &str, mods: u32, open: bool) -> bool {
+    !cfg!(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+        && ((name == "F12" && mods == 0) || (open && ((name == "Escape" && mods == 0) || (name.eq_ignore_ascii_case("c") && mods == 3))))
+}
+
 impl Shell {
+    fn upload_scenes(renderer: &mut eui_render::Renderer, tab: &mut Tab) {
+        // A scene's mesh and module cross into this process once, on
+        // the frame their hash first appears, and are uploaded before
+        // the frame that samples them is drawn. Everything else about a
+        // scene -- the clock, the uniforms, the turning -- stays on this
+        // side and costs the worker nothing.
+        for (hash, asset) in tab.backend.take_scene_assets() {
+            match asset {
+                crate::driver::SceneAsset::Mesh(m) => renderer.load_mesh(&mut tab.textures, hash, &m.vertices, &m.indices),
+                crate::driver::SceneAsset::Shader(src) => {
+                    // Verified again, here, on a module the worker
+                    // already approved (11 §4). That is not belt and
+                    // braces for its own sake: the worker is the process
+                    // that reads what a server sent, so a worker that has
+                    // been taken over must not be able to *call* a module
+                    // verified. wgpu re-parses the WGSL either way, which
+                    // buys memory safety; it knows nothing of bounded
+                    // loops, of there being no compute stage, or of the
+                    // one binding a scene has. Measured at 81 µs for a
+                    // real module, which is a price worth paying once per
+                    // hash for a promise that would otherwise rest on the
+                    // sandbox holding.
+                    //
+                    // Then compiled inside a validation scope, because
+                    // wgpu's default for an uncaptured error is a panic
+                    // -- in this process, which holds the display for
+                    // every session. A module refused at either step
+                    // leaves its node drawing its own background, and the
+                    // session carries on.
+                    match eui_shader::verify(&src) {
+                        Ok(_) => {
+                            if let Err(e) = renderer.load_shader(hash, &src) {
+                                eprintln!("eui: {e}");
+                            }
+                        }
+                        Err(e) => eprintln!("eui: a shader the worker passed was refused here: {e}"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+mod commands;
+
+impl Shell {
+    fn inspector_at(&self, x: f32, y: f32, top: f32) -> bool {
+        y >= top && self.inspector.as_ref().is_some_and(|(p, _)| !self.showing_blank() && (p.picking || p.contains(x, y - top)))
+    }
+
     /// Open a window, and the applications named in `launches`.
     ///
     /// With `chrome`, the window gets a tab strip and can be given more
@@ -2255,6 +2326,12 @@ impl Shell {
             #[cfg(target_arch = "wasm32")]
             announced: false,
             files_dirty: true,
+            palette: None,
+            preview_width: 0,
+            split: None,
+            inspector: None,
+            inspector_button: None,
+            inspector_key: None,
             chrome: chrome.take(),
         };
 
@@ -2434,7 +2511,7 @@ impl Shell {
     fn content_size(&self) -> (f32, f32) {
         let s = self.app_scale();
         let top = self.content_origin() as f32;
-        let w = self.config.width as f32 / s;
+        let w = self.pane_width() as f32 / s;
         let h = ((self.config.height as f32 - top) / s).max(1.0);
         (w, h)
     }
@@ -2473,15 +2550,7 @@ impl Shell {
             chrome.set_trouble(self.tabs.get(self.active).and_then(|t| t.trouble.clone()));
             chrome.rebuild(&views, self.active);
         }
-        let (w, h) = self.content_size();
-        // The tab that just became active, at *its* zoom: this is what
-        // gives every tab its own level back as the strip is clicked.
-        let scale = self.app_scale();
-        if let Some(t) = self.tabs.get_mut(self.active) {
-            let out = t.backend.input(Input::Resized(w, h, scale));
-            t.send(out);
-        }
-        self.window.request_redraw();
+        self.resize_content();
     }
 
     /// Open `url` in the active tab, or in a new one if there is none.
@@ -2564,6 +2633,9 @@ impl Shell {
         use crate::chrome::Action as A;
         match a {
             A::Select(n) if n < self.tabs.len() => {
+                if self.side_index() == Some(n) {
+                    self.split = self.tabs.get(self.active).map(|t| t.id);
+                }
                 self.active = n;
                 self.rebuild_chrome();
             }
@@ -2825,7 +2897,7 @@ impl Shell {
             // 01 §2.7, after the frames that may have named one: the tree
             // that asks for an island is the tree that just arrived.
             t.dial_islands(&proxy);
-            redraw |= wants && i == active;
+            redraw |= wants && (i == active || self.split == Some(t.id));
             // The first frame of a session is what makes its address worth
             // keeping: it answered. An address that was merely typed, or
             // one whose connection failed, is not offered again.
@@ -3591,8 +3663,7 @@ impl Shell {
         if let Some((c, _)) = &mut self.chrome {
             c.resized(w, h, scale);
         }
-        let (cw, ch) = self.content_size();
-        self.send_to_tab(Input::Resized(cw, ch, self.app_scale()));
+        self.resize_content();
     }
 
     /// Draw the window: the chrome, then the active application over it.
@@ -3678,11 +3749,22 @@ impl Shell {
         }
         let t0 = crate::time::Instant::now();
         let top = self.content_origin();
-        let (app_w, app_h) = (w, h.saturating_sub(top));
+        let (app_w, app_h) = (self.pane_width(), h.saturating_sub(top));
+        let window_density = self.scale();
+        let side = self.side_index();
+        if self.palette.as_ref().is_some_and(|(p, _)| self.tabs.get(self.active).is_none_or(|t| p.tab != t.id)) {
+            self.commands_close(false);
+        }
 
         // Painted before the surface texture is acquired, so a slow layout
         // does not hold a swapchain image while it runs.
         let chrome_list = self.chrome.as_mut().map(|(c, _)| c.paint(w, h));
+        let inspector_view = self.inspector.as_ref().map(|_| {
+            let scale = self.scale();
+            let zoom = self.zoom();
+            let hover = self.pointer_at.and_then(|(x, y)| Self::page_point(x, y, top as f32 / scale, zoom));
+            (scale, zoom, hover, crate::time::Instant::now())
+        });
         let app = if self.showing_blank() {
             None
         } else {
@@ -3690,8 +3772,19 @@ impl Shell {
                 // A paint lays out, and a layout may bring an island or a
                 // row with a picture into view: the next pump asks.
                 t.owes_asking = true;
-                (t.backend.paint(app_w, app_h.max(1)), t)
+                let (mut list, out) = t.backend.paint(app_w, app_h.max(1));
+                if !t.answered && matches!(t.link, Link::Trying { .. }) && list.quads.is_empty() {
+                    commands::skeleton(Arc::make_mut(&mut list), app_w, app_h, window_density);
+                }
+                ((list, out), t)
             })
+        };
+        let overlay = if let (Some((panel, _)), Some((_, tab)), Some((window_scale, zoom, hover, paint_start))) = (&mut self.inspector, &app, inspector_view) {
+            panel.traffic = tab.traffic;
+            let paint_ms = paint_start.elapsed().as_secs_f64() * 1000.0;
+            Some(panel.paint(&tab.backend, tab.id, (w, app_h.max(1), window_scale), zoom, hover, paint_ms))
+        } else {
+            None
         };
         let painted = t0.elapsed();
 
@@ -3760,45 +3853,7 @@ impl Shell {
                 alpha: 1.0,
             };
             landed = l;
-            // A scene's mesh and module cross into this process once, on
-            // the frame their hash first appears, and are uploaded before
-            // the frame that samples them is drawn. Everything else about a
-            // scene -- the clock, the uniforms, the turning -- stays on this
-            // side and costs the worker nothing.
-            for (hash, asset) in tab.backend.take_scene_assets() {
-                match asset {
-                    crate::driver::SceneAsset::Mesh(m) => renderer.load_mesh(&mut tab.textures, hash, &m.vertices, &m.indices),
-                    crate::driver::SceneAsset::Shader(src) => {
-                        // Verified again, here, on a module the worker
-                        // already approved (11 §4). That is not belt and
-                        // braces for its own sake: the worker is the process
-                        // that reads what a server sent, so a worker that has
-                        // been taken over must not be able to *call* a module
-                        // verified. wgpu re-parses the WGSL either way, which
-                        // buys memory safety; it knows nothing of bounded
-                        // loops, of there being no compute stage, or of the
-                        // one binding a scene has. Measured at 81 µs for a
-                        // real module, which is a price worth paying once per
-                        // hash for a promise that would otherwise rest on the
-                        // sandbox holding.
-                        //
-                        // Then compiled inside a validation scope, because
-                        // wgpu's default for an uncaptured error is a panic
-                        // -- in this process, which holds the display for
-                        // every session. A module refused at either step
-                        // leaves its node drawing its own background, and the
-                        // session carries on.
-                        match eui_shader::verify(&src) {
-                            Ok(_) => {
-                                if let Err(e) = renderer.load_shader(hash, &src) {
-                                    eprintln!("eui: {e}");
-                                }
-                            }
-                            Err(e) => eprintln!("eui: a shader the worker passed was refused here: {e}"),
-                        }
-                    }
-                }
-            }
+            Self::upload_scenes(renderer, tab);
             let tex = &mut tab.textures;
             if let Some(st) = tab.backend.with_atlases(|atlas, images| renderer.render(tex, target, &list, atlas, images)) {
                 stats.quads += st.quads;
@@ -3810,6 +3865,31 @@ impl Shell {
                 stats.upload_skipped &= st.upload_skipped;
                 stats.gpu_ms = st.gpu_ms.or(stats.gpu_ms);
             }
+        }
+        if let Some(t) = side.filter(|_| w > app_w).and_then(|i| self.tabs.get_mut(i)) {
+            let size = (w - app_w, app_h.max(1));
+            t.owes_asking = true;
+            let (list, out) = t.backend.paint(size.0, size.1);
+            t.send(out);
+            Self::upload_scenes(renderer, t);
+            let mut target = eui_render::Target::whole(&view, format, size, now).aged(t.backend.list_age(at));
+            target.origin = (app_w, top.min(h));
+            target.clear = false;
+            t.backend.with_atlases(|atlas, images| renderer.render(&mut t.textures, target, &list, atlas, images));
+        }
+        if let (Some(list), Some((panel, tex))) = (overlay, &mut self.inspector) {
+            let mut target = eui_render::Target::whole(&view, format, (w, app_h.max(1)), now);
+            target.origin = (0, top.min(h));
+            target.clear = false;
+            let (atlas, images) = panel.driver.atlases_mut();
+            renderer.render(tex, target, &list, atlas, images);
+        }
+        if let Some((p, tex)) = &mut self.palette {
+            let list = p.paint(w, h, window_density);
+            let mut target = eui_render::Target::whole(&view, format, (w, h), now);
+            target.clear = false;
+            let (atlas, images) = p.driver.atlases_mut();
+            renderer.render(tex, target, &list, atlas, images);
         }
         // Told before the present, so the compositor's frame callback is
         // what paces the next redraw. Without it a Wayland window presented
@@ -3969,6 +4049,39 @@ impl Shell {
         if !matches!(event, WindowEvent::CursorMoved { .. }) {
             self.flush_move();
         }
+        if self.palette.is_some() {
+            match &event {
+                WindowEvent::CursorMoved { position, .. } => {
+                    self.pointer_at = Some((position.x as f32 / scale, position.y as f32 / scale));
+                    return true;
+                }
+                WindowEvent::MouseInput { state, button, .. } => {
+                    if *state == ElementState::Pressed {
+                        self.inspector_button = Some(*button);
+                        let apply = *button == MouseButton::Left && self.pointer_at.is_some_and(|(x, y)| self.palette.as_mut().is_some_and(|(p, _)| p.pick(x, y)));
+                        self.commands_close(apply);
+                    }
+                    return true;
+                }
+                WindowEvent::MouseWheel { delta, .. } => {
+                    let dy = match delta {
+                        MouseScrollDelta::LineDelta(_, y) => *y,
+                        MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                    };
+                    self.commands_change(if dy < 0. { "ArrowDown" } else { "ArrowUp" });
+                    return true;
+                }
+                WindowEvent::Ime(Ime::Commit(text)) => {
+                    for c in text.chars() {
+                        self.commands_change(&c.to_string());
+                    }
+                    return true;
+                }
+                WindowEvent::Ime(_) | WindowEvent::Touch(_) => return true,
+                WindowEvent::Focused(false) => self.commands_close(false),
+                _ => {}
+            }
+        }
         match event {
             WindowEvent::CloseRequested => return false,
             WindowEvent::RedrawRequested => self.redraw(renderer),
@@ -4044,6 +4157,16 @@ impl Shell {
             WindowEvent::CursorMoved { position, .. } => {
                 let (x, y) = (position.x as f32 / scale, position.y as f32 / scale);
                 self.pointer_at = Some((x, y));
+                if self.inspector_at(x, y, top) || (y >= top && x * scale >= self.pane_width() as f32) {
+                    if self.pointer_in_app {
+                        self.pointer_in_app = false;
+                        self.send_to_tab(Input::PointerOut);
+                    }
+                    if self.inspector.as_ref().is_some_and(|(p, _)| p.picking) {
+                        self.window.request_redraw();
+                    }
+                    return true;
+                }
                 if y < top {
                     // Over the chrome: the application is told the pointer
                     // left, so it does not keep a hover lit under a strip
@@ -4060,6 +4183,43 @@ impl Shell {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
+                if state == ElementState::Released && self.inspector_button == Some(button) {
+                    self.inspector_button = None;
+                    return true;
+                }
+                if let Some((x, y)) = self.pointer_at.filter(|&(x, y)| self.inspector_at(x, y, top)) {
+                    if state == ElementState::Pressed {
+                        self.inspector_button = Some(button);
+                        if button == MouseButton::Left {
+                            if let Some((panel, _)) = &mut self.inspector {
+                                panel.click(x, y - top, zoom);
+                                if let (Some((id, options)), Some(tab)) = (panel.change.take(), self.tabs.get_mut(self.active)) {
+                                    let out = tab.backend.preview(id, options);
+                                    tab.send(out);
+                                }
+                            }
+                            self.window.request_redraw();
+                        }
+                        return true;
+                    }
+                }
+                if self.pointer_at.is_some_and(|(x, y)| y >= top && x * scale >= self.pane_width() as f32) {
+                    if state == ElementState::Pressed {
+                        self.inspector_button = Some(button);
+                        if let Some(i) = self.side_index().filter(|_| button == MouseButton::Left) {
+                            self.chrome_action(crate::chrome::Action::Select(i), renderer);
+                        }
+                    }
+                    return true;
+                }
+                // Picking or moving the panel can uncover a stationary
+                // pointer. Re-enter the page before its next press.
+                if self.inspector.is_some() && state == ElementState::Pressed && !self.pointer_in_app && !self.showing_blank() {
+                    if let Some((x, y)) = self.pointer_at.and_then(|(x, y)| Self::page_point(x, y, top, zoom)) {
+                        self.pointer_in_app = true;
+                        self.send_to_tab(Input::PointerMove(x, y));
+                    }
+                }
                 // The fourth button is a back, not a press on a node: 06 §1
                 // defines buttons 0, 1 and 2 and nothing else, so widening
                 // `pointer_down` to carry this would be inventing a button
@@ -4133,6 +4293,22 @@ impl Shell {
                 });
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                if self.pointer_at.is_some_and(|(x, y)| y >= top && x * scale >= self.pane_width() as f32) {
+                    return true;
+                }
+                if self.pointer_at.is_some_and(|(x, y)| self.inspector_at(x, y, top)) {
+                    let dy = match delta {
+                        MouseScrollDelta::LineDelta(_, y) => y,
+                        MouseScrollDelta::PixelDelta(p) => p.y as f32,
+                    };
+                    if let Some((panel, _)) = &mut self.inspector {
+                        if dy != 0.0 && !panel.picking {
+                            panel.scroll(dy < 0.0);
+                            self.window.request_redraw();
+                        }
+                    }
+                    return true;
+                }
                 crate::driver::trace(|| format!("raw wheel {delta:?}"));
                 // A pixel delta is a finger on a trackpad: it has moved a
                 // distance on the glass, and the page should move the same
@@ -4296,6 +4472,61 @@ impl Shell {
                         state.map_or("-".to_owned(), |m| m.to_string())
                     )
                 });
+                // Keep Ctrl+Shift+C available to editors and terminals unless
+                // the viewer explicitly opened DevTools. Consume the paired
+                // release even when the press just closed the panel.
+                if self.inspector_key == Some(event.physical_key) {
+                    if !down {
+                        self.inspector_key = None;
+                    }
+                    return true;
+                }
+                let toggle = name.eq_ignore_ascii_case("k") && (self.modifiers == SHELL_MOD || self.modifiers == (SHELL_MOD | 1));
+                if self.palette.is_some() {
+                    if down {
+                        if toggle || matches!(name.as_str(), "Escape" | "Enter") {
+                            self.inspector_key = Some(event.physical_key);
+                            self.commands_close(name == "Enter");
+                        } else if self.modifiers & 14 == 0 {
+                            self.commands_change(&name);
+                        }
+                    }
+                    return true;
+                }
+                if toggle && down && !event.repeat && !self.chrome_has_keys() && !self.showing_blank() && self.tabs.get(self.active).is_some_and(|t| self.modifiers & 1 != 0 || !t.backend.claims_k()) {
+                    self.inspector_key = Some(event.physical_key);
+                    self.commands_open(renderer);
+                    return true;
+                }
+                if down && !event.repeat && !self.showing_blank() && !self.tabs.is_empty() && inspector_shortcut(&name, self.modifiers, self.inspector.is_some()) {
+                    self.inspector_key = Some(event.physical_key);
+                    if let Some((panel, _)) = &mut self.inspector {
+                        if name.eq_ignore_ascii_case("c") || (name == "Escape" && panel.picking) {
+                            panel.toggle_pick();
+                        } else {
+                            self.inspector = None;
+                            for tab in &mut self.tabs {
+                                let out = tab.backend.preview(u64::MAX, [0; 4]);
+                                tab.send(out);
+                            }
+                        }
+                    } else {
+                        self.inspector = Some((Box::new(crate::chrome::inspector::Inspector::new()), renderer.session()));
+                    }
+                    if let Some((x, y)) = self.pointer_at {
+                        if y >= top {
+                            self.pointer_in_app = !self.inspector_at(x, y, top);
+                            if self.pointer_in_app {
+                                let (x, y) = Self::to_app(x, y, top, zoom);
+                                self.send_to_tab(Input::PointerMove(x, y));
+                            } else {
+                                self.send_to_tab(Input::PointerOut);
+                            }
+                        }
+                    }
+                    self.window.request_redraw();
+                    return true;
+                }
                 // Going back (06 §1.3). The window takes it before the
                 // application hears a keystroke, because 08 §7 says an
                 // application never sees one it did not ask for, and
@@ -4433,6 +4664,8 @@ impl Shell {
             WindowEvent::Focused(false) => {
                 // Whatever was held, its release goes to somebody else now.
                 self.held = 0;
+                self.inspector_button = None;
+                self.inspector_key = None;
                 self.held_by.clear();
                 self.send_to_tab(Input::Unfocused)
             }
@@ -4540,8 +4773,7 @@ impl Shell {
         if let Some((c, _)) = &mut self.chrome {
             c.resized(size.width as f32 / scale, size.height as f32 / scale, scale);
         }
-        let (cw, ch) = self.content_size();
-        self.send_to_tab(Input::Resized(cw, ch, self.app_scale()));
+        self.resize_content();
         self.window.request_redraw();
         crate::driver::trace(|| "resumed: a new surface".into());
     }
@@ -4585,13 +4817,20 @@ impl Shell {
     /// What this window wants of the loop before it parks: `None` to sleep
     /// until something happens, or the instant it wants to be woken at.
     ///
-    /// Only the active tab is ticked. A background application is mounted
+    /// Only visible tabs are ticked. A background application is mounted
     /// and idle — it is not being clicked, and nothing it could animate is
     /// on the glass — so four open tabs cost what one does at rest. A frame
     /// the server sends of its own accord still lands: the transport wakes
     /// the loop and the batch is applied wherever it belongs. What a
     /// background tab does not get is a clock, which is the expensive half.
     fn park(&mut self, now: crate::time::Instant) -> Option<crate::time::Instant> {
+        let side_due = self.side_index().and_then(|i| {
+            let t = self.tabs.get_mut(i)?;
+            if t.backend.tick(now) {
+                self.window.request_redraw();
+            }
+            t.backend.next_frame_at()
+        });
         let t = self.tabs.get_mut(self.active)?;
         crate::driver::trace(|| format!("about_to_wait: due={:?}", t.backend.next_frame_at().map(|d| d.saturating_duration_since(crate::time::Instant::now()))));
         // A running transition is the only thing that ever wakes the loop by
@@ -4639,7 +4878,7 @@ impl Shell {
         // is no deadline left to return. Come back and look once the paint
         // has set one, for the same reason and at the same cost as the arm
         // below: a wake-up while a frame is pending, nothing at rest.
-        let due = self.tabs.get(self.active).and_then(|t| t.backend.next_frame_at());
+        let due = self.tabs.get(self.active).and_then(|t| t.backend.next_frame_at()).into_iter().chain(side_due).min();
         let next = match due {
             _ if requested && cfg!(target_os = "ios") => Some(now + std::time::Duration::from_millis(1)),
             _ if requested => None,
@@ -4683,6 +4922,17 @@ mod tests {
     #![allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    #[test]
+    fn inspector_shortcuts_leave_copy_and_modified_function_keys_alone() {
+        assert!(super::inspector_shortcut("F12", 0, false));
+        assert!(!super::inspector_shortcut("F12", 1, false));
+        assert!(!super::inspector_shortcut("C", 3, false));
+        assert!(super::inspector_shortcut("c", 3, true));
+        assert!(!super::inspector_shortcut("c", 2, true));
+        assert!(!super::inspector_shortcut("Escape", 0, false));
+    }
 
     #[test]
     fn the_window_carries_an_icon() {

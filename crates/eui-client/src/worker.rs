@@ -19,6 +19,9 @@
 //! started) or across the boundary. The wire between the two is private
 //! to this crate and unversioned: both ends are always the same binary.
 
+pub(crate) mod inspection;
+use inspection::Inspection;
+
 use crate::time::{Duration, Instant};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;
@@ -164,6 +167,10 @@ fn owner16(v: u32) -> Wire<u16> {
 /// What the window asks the worker.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Request {
+    /// Apply a local theme or shared style preview.
+    Preview(u64, [u8; 4]),
+    /// Native inspector query. A point overrides the id.
+    Inspect(u64, Option<(f32, f32)>, u32),
     /// Create the driver for a window of this size and scale, granting
     /// these capabilities. First, and once.
     Config {
@@ -347,6 +354,23 @@ impl Request {
                 w.u32(u32::from(*owner));
             }
             Request::Hello => w.u8(2),
+            Request::Preview(id, options) => {
+                w.u8(42);
+                w.u64(*id);
+                for opt in options {
+                    w.u8(*opt);
+                }
+            }
+            Request::Inspect(id, point, offset) => {
+                w.u8(41);
+                w.u64(*id);
+                w.bool(point.is_some());
+                if let Some((x, y)) = point {
+                    w.f32(*x);
+                    w.f32(*y);
+                }
+                w.u32(*offset);
+            }
             Request::Frame(b) => {
                 w.u8(3);
                 w.bytes(b);
@@ -486,6 +510,8 @@ impl Request {
             0 => Request::Config { w: r.f32()?, h: r.f32()?, scale: r.f32()?, granted: r.u32()? },
             1 => Request::Grant(r.u32()?),
             2 => Request::Hello,
+            42 => Request::Preview(r.u64()?, [r.u8()?, r.u8()?, r.u8()?, r.u8()?]),
+            41 => Request::Inspect(r.u64()?, if r.bool()? { Some((r.f32()?, r.f32()?)) } else { None }, r.u32()?),
             26 => Request::Fetched(r.bytes()?.try_into().map_err(|_| "a tree hash is thirty-two bytes")?),
             27 => Request::IslandsWanted,
             28 => Request::OpenIsland(r.u32()?, r.str()?),
@@ -777,11 +803,15 @@ pub struct Status {
     /// its tabs with it. A page that claims nothing leaves the chord to the
     /// shell around it, which is what a browser's back has always been.
     pub claims_left: bool,
+    /// A focused editor or terminal claims the unshifted palette shortcut.
+    pub claims_k: bool,
 }
 
 /// What a reply carries besides its [`Status`], by request.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Payload {
+    /// A bounded structural snapshot for the local inspector.
+    Inspection(Option<Box<Inspection>>),
     /// Nothing more.
     None,
     /// `Config`: what the sandbox enforced, or why it could not.
@@ -902,6 +932,7 @@ impl Reply {
         w.bool(s.wants_midi);
         w.bool(s.takes_back);
         w.bool(s.claims_left);
+        w.bool(s.claims_k);
         match s.consent {
             Some(mask) => {
                 w.bool(true);
@@ -946,6 +977,13 @@ impl Reply {
             w.str(&n.tag);
         }
         match &self.payload {
+            Payload::Inspection(info) => {
+                w.u8(21);
+                w.bool(info.is_some());
+                if let Some(info) = info {
+                    info.put(&mut w);
+                }
+            }
             Payload::None => w.u8(0),
             Payload::Sandbox(r) => {
                 w.u8(1);
@@ -1055,6 +1093,7 @@ impl Reply {
         let wants_midi = r.bool()?;
         let takes_back = r.bool()?;
         let claims_left = r.bool()?;
+        let claims_k = r.bool()?;
         let consent = if r.bool()? { Some(r.u32()?) } else { None };
         let n = r.u32()? as usize;
         let mut files = Vec::with_capacity(n.min(64));
@@ -1102,6 +1141,7 @@ impl Reply {
             wants_midi,
             takes_back,
             claims_left,
+            claims_k,
             consent,
             files,
             nfc,
@@ -1112,6 +1152,7 @@ impl Reply {
             0 => Payload::None,
             1 => Payload::Sandbox(if r.bool()? { Ok(r.str()?) } else { Err(r.str()?) }),
             2 => Payload::Hello(r.bytes()?.to_vec()),
+            21 => Payload::Inspection(r.bool()?.then(|| Inspection::read(&mut r)).transpose()?),
             3 => {
                 let n = r.u32()? as usize;
                 let mut hs = Vec::with_capacity(n.min(1024));
@@ -1701,6 +1742,11 @@ pub fn serve(input: &mut impl Read, output: &mut impl Write, sandbox: Result<Str
                         Payload::None
                     }
                     Request::Hello => Payload::Hello(d.hello().encode()),
+                    Request::Preview(id, options) => {
+                        d.preview(id, options);
+                        Payload::None
+                    }
+                    Request::Inspect(id, point, offset) => Payload::Inspection(Inspection::query(d, id, point, offset)),
                     Request::Frame(b) => {
                         match Frame::decode(&b) {
                             Ok(f) => {
@@ -1846,7 +1892,9 @@ pub fn serve(input: &mut impl Read, output: &mut impl Write, sandbox: Result<Str
                         Payload::None
                     }
                 };
-                Reply { status: status_of(d), payload }
+                // An inspector read cannot consume pending app events.
+                let status = if matches!(payload, Payload::Inspection(_)) { Status::default() } else { status_of(d) };
+                Reply { status, payload }
             }
         };
         write_message(output, &reply.encode())?;
@@ -1876,6 +1924,7 @@ fn status_of(d: &mut Driver) -> Status {
         wants_midi: d.wants_midi(),
         takes_back: d.takes_back(),
         claims_left: d.claims("ArrowLeft"),
+        claims_k: d.claims("k"),
         consent: d.take_consent(),
         files: d.take_file_asks(),
         nfc: d.take_nfc_asks(),
@@ -2099,6 +2148,7 @@ impl Repeat {
                 mode: reply.status.mode,
                 cursor: reply.status.cursor,
                 claims_left: reply.status.claims_left,
+                claims_k: reply.status.claims_k,
                 takes_back: reply.status.takes_back,
                 audio: reply.status.audio,
                 video: reply.status.video,
@@ -2135,7 +2185,7 @@ impl Repeat {
     /// Whether the window can answer `request` from this, or the driver
     /// must be asked and the list forgotten.
     fn survives(request: &Request) -> bool {
-        matches!(request, Request::Paint(..) | Request::Tick)
+        matches!(request, Request::Paint(..) | Request::Tick | Request::Inspect(..))
     }
 }
 
@@ -2233,6 +2283,9 @@ impl Worker {
             Reply::decode(&b).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
         });
         match result {
+            // The snapshot is out of band. Keep the paint deadline, queued
+            // actions and status from the previous application request.
+            Ok(reply) if matches!(request, Request::Inspect(..)) => Some(reply),
             Ok(reply) => {
                 let now = Instant::now();
                 self.island_out.extend(reply.status.island_outbound.iter().cloned());
@@ -3111,6 +3164,13 @@ impl Backend {
         self.with_worker(|w| w.call(&Request::Saving { token, name }).map(|r| r.status.outbound).unwrap_or_default()).unwrap_or_default()
     }
 
+    pub(crate) fn preview(&mut self, id: u64, options: [u8; 4]) -> Vec<Vec<u8>> {
+        if self.with_local(|d| d.preview(id, options)).is_some() {
+            return Vec::new();
+        }
+        self.with_worker(|w| w.call(&Request::Preview(id, options)).map(|r| r.status.outbound).unwrap_or_default()).unwrap_or_default()
+    }
+
     /// The viewer's desktop palette (05 §5), or none. Returns encoded
     /// frames to send: the viewport, when the palette's mode differs.
     pub fn desktop_theme(&mut self, mode: Option<ThemeMode>, colors: Vec<(eui_theme::Role, u32)>) -> Vec<Vec<u8>> {
@@ -3182,6 +3242,10 @@ impl Backend {
         self.with_local(|d| d.claims("ArrowLeft")).or_else(|| self.with_worker(|w| w.status.claims_left)).unwrap_or(false)
     }
 
+    pub(crate) fn claims_k(&self) -> bool {
+        self.with_local(|d| d.claims("k")).or_else(|| self.with_worker(|w| w.status.claims_k)).unwrap_or(false)
+    }
+
     /// True while the platform's positioning should be running (06 §1.2).
     ///
     /// Asked on every pass of the loop, and it is a comparison either way:
@@ -3243,6 +3307,9 @@ mod tests {
             Request::Config { w: 1.5, h: 2.5, scale: 2.0, granted: 7 },
             Request::Grant(3),
             Request::Hello,
+            Request::Preview(42, [2, 3, 0, 0]),
+            Request::Inspect(17, Some((4.0, 12.0)), 0),
+            Request::Inspect(0, None, 8),
             Request::Frame(vec![1, 2, 3]),
             Request::Input(Input::PointerMove(1.0, 2.0)),
             Request::Input(Input::Key { key: "Enter".into(), modifiers: 2, down: true }),
@@ -3297,6 +3364,7 @@ mod tests {
             // them as the frame it repeats.
             cursor: eui_proto::Cursor::Text.to_u8(),
             claims_left: true,
+            claims_k: true,
             takes_back: true,
             audio: true,
             ..Status::default()
@@ -3412,6 +3480,7 @@ mod tests {
             wants_midi: true,
             takes_back: true,
             claims_left: true,
+            claims_k: true,
             consent: Some(eui_proto::caps::FS_PICK | eui_proto::caps::CLIPBOARD_READ),
             files: vec![
                 FileAsk { token: 3, node: 9, want: FileWant::Open { accept: "csv".into(), multiple: true, max: 1 << 20, source: crate::driver::PickSource::Held } },
@@ -3495,6 +3564,7 @@ mod tests {
             Payload::Sandbox(Ok("ok".into())),
             Payload::Sandbox(Err("no".into())),
             Payload::Hello(vec![1, 2]),
+            Payload::Inspection(None),
             Payload::Assets(vec![[1; 32], [2; 32]], 12_345),
             Payload::Paint {
                 list: Arc::new(list),
@@ -3519,6 +3589,38 @@ mod tests {
             assert_eq!(Reply::decode(&reply.encode()), Ok(reply));
         }
         assert!(Reply::decode(&[1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn inspector_reads_the_last_layout_through_the_worker_pipe() {
+        let mut script = Vec::new();
+        let mount = counter_server::Counter::default().first();
+        for r in [
+            Request::Config { w: 400.0, h: 300.0, scale: 1.0, granted: 0 },
+            Request::Frame(Frame::Batch(mount).encode()),
+            Request::Paint(400, 300),
+            Request::Inspect(4, None, 0),
+            Request::Inspect(4, None, 8),
+            Request::Inspect(u64::from(u32::MAX), None, 0),
+        ] {
+            write_message(&mut script, &r.encode()).unwrap();
+        }
+        let mut output = Vec::new();
+        serve(&mut std::io::Cursor::new(script), &mut output, Ok("test".into())).unwrap();
+        let mut pipe = std::io::Cursor::new(output);
+        let mut next = || Reply::decode(&read_message(&mut pipe, MAX_REPLY).unwrap()).unwrap();
+        for _ in 0..3 {
+            next();
+        }
+        let reply = next();
+        assert_eq!(reply.status, Status::default());
+        let Payload::Inspection(Some(info)) = reply.payload else { panic!("missing component") };
+        assert_eq!(info.selected.id, 4);
+        assert!(info.rect.is_some());
+        assert_eq!(info.children.len(), 1);
+        assert!(matches!(next().payload,Payload::Inspection(Some(i)) if i.children.is_empty() && i.total==1));
+        assert_eq!(next().payload, Payload::Inspection(None));
+        assert!(Repeat::survives(&Request::Inspect(0, None, 0)));
     }
 
     #[test]

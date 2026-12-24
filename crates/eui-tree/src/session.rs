@@ -84,6 +84,7 @@ impl Tables {
 /// Session state: tables, tree, focus, and poison.
 #[derive(Debug)]
 pub struct Session {
+    preview: Option<(u16, u32, u8, u8)>,
     limits: Limits,
     /// What this session's own server has defined.
     ///
@@ -205,6 +206,7 @@ impl Session {
     /// A session with explicit quotas.
     pub fn with_limits(limits: Limits) -> Self {
         Self {
+            preview: None,
             limits,
             tables: Tables::new(limits),
             arena: Arena::default(),
@@ -310,7 +312,24 @@ impl Session {
 
     /// The node's computed style; id 0 is the default record.
     pub fn style_of(&self, ix: NodeIx) -> StyleRecord {
-        self.arena.get(ix).and_then(|n| self.tables_of(n.owner).styles.get(n.style)).copied().unwrap_or_default()
+        let Some(node) = self.arena.get(ix) else { return StyleRecord::default() };
+        let mut style = self.tables_of(node.owner).styles.get(node.style).copied().unwrap_or_default();
+        if let Some((owner, id, pad, radius)) = self.preview {
+            if (owner, id) == (node.owner, node.style) {
+                if pad > 0 {
+                    style.padding = [pad.saturating_sub(1); 4];
+                }
+                if radius > 0 {
+                    style.radius = radius.saturating_sub(1);
+                }
+            }
+        }
+        style
+    }
+
+    /// Override a shared style for local inspection. Zero restores the original scale index.
+    pub fn preview_style(&mut self, id: u64, pad: u8, radius: u8) {
+        self.preview = self.lookup_in((id >> 32) as u16, id as u32).and_then(|ix| self.arena.get(ix)).filter(|_| pad != 0 || radius != 0).map(|n| (n.owner, n.style, pad.min(9), radius.min(5)));
     }
 
     /// The node's handler for `event`.

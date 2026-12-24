@@ -13,6 +13,9 @@
 //! address bar are one list and the application is another, composited by
 //! `Renderer::render` with an origin (see `Target::origin`).
 
+pub(crate) mod inspector;
+pub(crate) mod palette;
+
 use std::collections::HashMap;
 
 use eui_proto::{

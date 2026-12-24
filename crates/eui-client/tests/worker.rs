@@ -186,6 +186,15 @@ fn the_counter_runs_through_a_worker_process() {
     let row = probe.session().children(root)[2];
     let plus = probe.session().children(row)[1];
     let r = probe.layout().rect(plus).unwrap();
+    // Picking the button reads the worker's layout without activating it.
+    if let Backend::Remote { worker, .. } = &backend {
+        use eui_client::worker::{Payload, Request};
+        let at = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let reply = worker.lock().unwrap().call(&Request::Inspect(0, Some(at), 0)).unwrap();
+        assert!(matches!(reply.payload, Payload::Inspection(Some(_))));
+        assert!(reply.status.outbound.is_empty());
+    }
+    assert_eq!(quads(&mut backend), before);
     backend.input(Input::PointerMove(r.x + r.w / 2.0, r.y + r.h / 2.0));
     backend.input(Input::PointerDown(0));
     let out = backend.input(Input::PointerUp(0));
